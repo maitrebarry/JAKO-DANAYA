@@ -3,10 +3,11 @@ import { View, Text, TextInput, ScrollView, Pressable, Image, SafeAreaView, Keyb
 // dynamic import of expo-image-picker to avoid runtime crash when not installed
 let ImagePicker: any = null;
 import { useApp } from '../store/AppContext';
-import { createProduit, fetchProduit, updateProduit, fetchConfigurationMarge, createEmballage, updateEmballage, deleteEmballage } from '../services/produit';
+import { createProduit, fetchProduit, fetchProduits, updateProduit, fetchConfigurationMarge, createEmballage, updateEmballage, deleteEmballage } from '../services/produit';
 import { useTheme } from '../theme';
 import { showSuccess, showError, showInfo } from '../utils/notify';
 import { useAccess } from '../utils/access';
+import { resolveMediaUrl } from '../utils/urls';
 
 const Field = React.memo(function Field({ label, children, help, error, theme }: any) {
   return (
@@ -183,7 +184,8 @@ export default function ProductFormScreen({ route, navigation }: any) {
               setImage(null);
             } else {
               setImageType('file');
-              setImage({ uri: p.productImage });
+              // existing server image: display only, never re-uploaded
+              setImage({ uri: resolveMediaUrl(p.productImage), local: false });
             }
           }
         } catch (e:any) { showError('Erreur', e.message || 'Erreur'); navigation.goBack(); }
@@ -203,11 +205,18 @@ export default function ProductFormScreen({ route, navigation }: any) {
       if (!ImagePicker) ImagePicker = require('expo-image-picker');
       // Use the new MediaType API when available to avoid deprecation warnings
       const mediaTypes = ImagePicker.MediaType?.Images || ImagePicker.MediaTypeOptions?.Images || ImagePicker.MediaType?.All || ImagePicker.MediaTypeOptions?.All;
-      const res: any = await ImagePicker.launchImageLibraryAsync({ mediaTypes, quality: 0.7, base64: false });
+      // lower quality keeps the upload small on mobile networks
+      const res: any = await ImagePicker.launchImageLibraryAsync({ mediaTypes, quality: 0.5, base64: false });
       // expo-image-picker SDK 48+ returns { canceled, assets: [{ uri }] } instead of the old { cancelled, uri }
       const cancelled = res.cancelled ?? res.canceled ?? false;
-      const uri = res.uri || (res.assets && res.assets[0] && res.assets[0].uri);
-      if (!cancelled && uri) setImage({ uri });
+      const asset = res.assets && res.assets[0];
+      const uri = res.uri || asset?.uri;
+      if (!cancelled && uri) {
+        const name = asset?.fileName || uri.split('/').pop() || `produit_${Date.now()}.jpg`;
+        const ext = (name.split('.').pop() || 'jpg').toLowerCase();
+        const type = asset?.mimeType || `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+        setImage({ uri, name, type, local: true });
+      }
     } catch (e:any) {
       showError('Fonctionnalité non disponible', "Le module d'accès à la galerie n'est pas installé. Exécutez 'expo install expo-image-picker'");
     }
@@ -255,6 +264,25 @@ export default function ProductFormScreen({ route, navigation }: any) {
 
   const [creating, setCreating] = useState(false);
 
+  const isNetworkError = (e: any) => e instanceof TypeError || /network request failed/i.test(String(e?.message || ''));
+
+  const findJustCreatedProduit = async (nomProduit: string) => {
+    try {
+      const list: any[] = await fetchProduits(token as string);
+      const target = nomProduit.trim().toLowerCase();
+      const recentLimit = Date.now() - 10 * 60 * 1000;
+      const matches = (Array.isArray(list) ? list : []).filter((p) => {
+        if (String(p?.nomProduit || '').trim().toLowerCase() !== target) return false;
+        const created = p?.dateCreation ? new Date(p.dateCreation).getTime() : NaN;
+        return Number.isFinite(created) && created >= recentLimit;
+      });
+      if (matches.length === 0) return null;
+      return matches.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a));
+    } catch {
+      return null;
+    }
+  };
+
   const submit = async () => {
     if (!canEditThis) {
       showError('Permission', mode === 'create' ? "Vous n'avez pas la permission d'ajouter un produit." : "Vous n'avez pas la permission de modifier un produit.");
@@ -286,13 +314,9 @@ export default function ProductFormScreen({ route, navigation }: any) {
         fd.append('productImage', imageUrl);
       } else {
         fd.append('productImage', '');
-        if (image && image.uri) {
-          const parts = image.uri.split('/');
-          const name = parts[parts.length - 1];
-          // In Expo, fetch the blob and append
-          const resp = await fetch(image.uri);
-          const blob = await resp.blob();
-          fd.append('imageFile', blob as any, name);
+        // React Native FormData only uploads files given as { uri, name, type } (a Blob is not sent)
+        if (image && image.local && image.uri) {
+          fd.append('imageFile', { uri: image.uri, name: image.name, type: image.type } as any);
         }
       }
 
@@ -325,7 +349,15 @@ export default function ProductFormScreen({ route, navigation }: any) {
       }
 
       if (mode === 'create') {
-        const saved = await createProduit(fd, token as string);
+        let saved: any;
+        try {
+          saved = await createProduit(fd, token as string);
+        } catch (err: any) {
+          // the connection can drop after the server already saved the product: look for it before reporting an error
+          if (!isNetworkError(err)) throw err;
+          saved = await findJustCreatedProduit(nom);
+          if (!saved) throw new Error("Connexion interrompue. Le produit a peut-être été enregistré : vérifiez la liste des produits avant de réessayer.");
+        }
         console.log('PRODUCT_CREATE', { nom, prixDetail, computed: computeMargins, saved });
         const ordered = [...cleanedEmballages].sort((a, b) => Number(b.estParDefaut) - Number(a.estParDefaut));
         for (const row of ordered) {
