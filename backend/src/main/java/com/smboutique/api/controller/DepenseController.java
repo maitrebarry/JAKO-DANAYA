@@ -60,6 +60,7 @@ public class DepenseController {
         boolean isSuper = isSuperAdmin(user);
         if (!isSuper && !utilisateurService.hasPermission(user, "DEPENSE_LECTURE")) return ResponseEntity.status(403).body(java.util.Map.of("error", "Permission DEPENSE_LECTURE requise"));
 
+        if (boutiqueId != null && !com.smboutique.api.security.BoutiqueAccess.canAccess(user, boutiqueId)) return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé à cette boutique"));
         Long bId = boutiqueId != null ? boutiqueId : (user.getBoutique() != null ? user.getBoutique().getId() : null);
         if (bId == null) return ResponseEntity.badRequest().body(java.util.Map.of("error", "Boutique requise"));
 
@@ -168,6 +169,8 @@ public class DepenseController {
         com.smboutique.api.model.Utilisateur user = utilisateurService.findByEmail(auth.getName()).orElse(null);
         if (user == null) return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé"));
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "DEPENSE_CREER")) return ResponseEntity.status(403).body(java.util.Map.of("error", "Permission DEPENSE_CREER requise"));
+
+        if (depenseDetails.getMontant() == null || depenseDetails.getMontant() <= 0) return ResponseEntity.badRequest().body(java.util.Map.of("error", "Montant invalide"));
 
         return depenseService.findById(id)
                 .map(depense -> {

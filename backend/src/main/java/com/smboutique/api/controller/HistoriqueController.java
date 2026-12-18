@@ -445,7 +445,7 @@ public class HistoriqueController {
                             itv.dateIso = z.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME);
                         }
                         itv.reference = v.getReferenceCaisse();
-                        itv.montant = v.getMontantTotal() != null ? v.getMontantTotal().doubleValue() : null;
+                        itv.montant = v.montantEncaisse().doubleValue();
                         itv.client = v.getNomClient();
                         if (v.getUtilisateur() != null) itv.responsable = (v.getUtilisateur().getNom() != null ? v.getUtilisateur().getNom() : "") + " " + (v.getUtilisateur().getPrenom() != null ? v.getUtilisateur().getPrenom() : "");
                         itv.referenceCaisse = v.getReferenceCaisse();

@@ -18,6 +18,9 @@ import java.util.Optional;
 public class CommandeClientLivraisonController {
 
     @Autowired
+    private com.smboutique.api.repository.CommandeClientRepository commandeClientRepository;
+
+    @Autowired
     private com.smboutique.api.service.CommandeClientService commandeClientService;
 
     @Autowired
@@ -58,7 +61,7 @@ public class CommandeClientLivraisonController {
 
     private boolean hasPermission(Utilisateur user, String permissionName) {
         if (user == null) return false;
-        return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
+        return (user.getPermissions() != null && user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName))) || utilisateurService.hasPermission(user, permissionName);
     }
 
     public static class LivraisonLineRequest {
@@ -82,9 +85,11 @@ public class CommandeClientLivraisonController {
             return ResponseEntity.status(403).build();
         }
 
-        Optional<CommandeClient> ccOpt = commandeClientService.findById(commandeId);
+        // Verrou sur la commande : deux livraisons simultanées ne doivent pas dépasser la quantité commandée.
+        Optional<CommandeClient> ccOpt = commandeClientRepository.findByIdForUpdate(commandeId);
         if (!ccOpt.isPresent()) return ResponseEntity.notFound().build();
         CommandeClient cc = ccOpt.get();
+        Long boutiqueId = cc.getBoutique() != null ? cc.getBoutique().getId() : com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(user);
 
         try {
             // Validate
@@ -97,6 +102,10 @@ public class CommandeClientLivraisonController {
                 Stock stock = stockService.getStockById(lr.stockId).orElseThrow(() -> new RuntimeException("Stock introuvable"));
                 // Business rule: delivery must use boutique-level stock
                 if (stock.getMagasin() != null) throw new RuntimeException("Livraison depuis un stock magasin interdite. Utilisez le stock boutique.");
+                if (com.smboutique.api.security.BoutiqueAccess.isForeign(stock, boutiqueId)) throw new RuntimeException("Ce stock n'appartient pas à la boutique de la commande");
+                if (stock.getProduit() != null && lcc.getProduit() != null && !stock.getProduit().getId().equals(lcc.getProduit().getId())) {
+                    throw new RuntimeException("Le stock choisi ne correspond pas au produit commandé");
+                }
                 Integer available = stock.getQuantiteDisponible() != null ? stock.getQuantiteDisponible() : 0;
                 // compute requested quantity in units for validation
                 int requestedUnits = 0;
@@ -156,6 +165,9 @@ public class CommandeClientLivraisonController {
 
                 // update qte_livre on ligne commande client
                 Integer qteLivreActuelle = lcc.getQuantiteLivre() != null ? lcc.getQuantiteLivre() : 0;
+                if (lcc.getQuantite() != null && qteLivreActuelle + qtyUnits > lcc.getQuantite()) {
+                    throw new RuntimeException("Quantité livrée supérieure à la quantité restante pour " + (lcc.getProduit() != null ? lcc.getProduit().getNomProduit() : "ce produit"));
+                }
                 lcc.setQuantiteLivre(qteLivreActuelle + qtyUnits);
                 ligneCommandeClientService.save(lcc);
 
@@ -165,7 +177,8 @@ public class CommandeClientLivraisonController {
                 mv.setQuantite(qtyUnits);
                 mv.setDateMouvement(LocalDateTime.now());
                 mv.setStock(stock);
-                mv.setBoutique(user.getBoutique());
+                mv.setTypeMouvement("SORTIE");
+                mv.setBoutique(cc.getBoutique() != null ? cc.getBoutique() : user.getBoutique());
                 mv.setLigneLivraison(ligneLivraison);
                 mouvementService.save(mv);
             }

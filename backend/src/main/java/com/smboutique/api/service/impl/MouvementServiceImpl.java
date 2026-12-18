@@ -250,30 +250,32 @@ public class MouvementServiceImpl implements MouvementService {
         switch (periodParam) {
             case "month":
                 // YYYY-MM -> use to_char for Postgres compatibility
-                labelExpr = "to_char(date_mov, 'YYYY-MM')";
+                labelExpr = "to_char(created_at, 'YYYY-MM')";
                 break;
             case "year":
                 // YYYY
-                labelExpr = "to_char(date_mov, 'YYYY')";
+                labelExpr = "to_char(created_at, 'YYYY')";
                 break;
             default:
                 // date only
-                labelExpr = "DATE(date_mov)";
+                labelExpr = "DATE(created_at)";
                 break;
         }
 
         StringBuilder sql = new StringBuilder();
         sql.append("select ").append(labelExpr).append(" as period, ")
-                .append("sum(case when montant > 0 then montant else 0 end) as total_entrees, ")
-                .append("sum(case when montant < 0 then -montant else 0 end) as total_sorties ")
-                .append("from mouvement where montant is not null ");
+                .append("sum(case when balance_after > balance_before then balance_after - balance_before else 0 end) as total_entrees, ")
+                .append("sum(case when balance_after < balance_before then balance_before - balance_after else 0 end) as total_sorties ")
+                // Journal de caisse = argent réellement entré ou sorti. La table "mouvement" mélange ventes, PDF
+                // générés et commandes non payées. Le fond de caisse (OPEN) n'est pas une recette.
+                .append("from caisse_movement where balance_before is not null and balance_after is not null and type_tx <> 'OPEN' ");
 
         java.util.List<String> conditions = new java.util.ArrayList<>();
-        if (userId != null) conditions.add("id_utilisateur = :userId");
-        if (boutiqueId != null) conditions.add("id_boutique = :boutiqueId");
-        if (magasinId != null) conditions.add("id_magasin = :magasinId");
-        if (from != null) conditions.add("date_mov >= :from");
-        if (to != null) conditions.add("date_mov <= :to");
+        if (userId != null) conditions.add("user_id = :userId");
+        if (boutiqueId != null) conditions.add("boutique_id = :boutiqueId");
+        // Une caisse dépend de la boutique, pas d'un magasin : magasinId ne filtre rien ici.
+        if (from != null) conditions.add("created_at >= :from");
+        if (to != null) conditions.add("created_at <= :to");
 
         if (!conditions.isEmpty()) {
             sql.append("and ").append(String.join(" and ", conditions)).append(" ");
@@ -287,7 +289,6 @@ public class MouvementServiceImpl implements MouvementService {
         jakarta.persistence.Query q = em.createNativeQuery(sql.toString());
         if (userId != null) q.setParameter("userId", userId);
         if (boutiqueId != null) q.setParameter("boutiqueId", boutiqueId);
-        if (magasinId != null) q.setParameter("magasinId", magasinId);
         if (from != null) q.setParameter("from", from);
         if (to != null) q.setParameter("to", to);
 
@@ -309,6 +310,20 @@ public class MouvementServiceImpl implements MouvementService {
         return new com.smboutique.api.service.dto.CaisseSummaryResult(items, totalEnt, totalSort, deviseSymbole);
     }
 
+    // getStocksByProduitAndBoutique also returns the boutique's magasin stocks, in no particular order
+    /** Hors superadmin, une perte ou une utilisation ne peut toucher que le stock de sa propre boutique. */
+    private static void verifierBoutique(Stock stock, com.smboutique.api.model.Utilisateur user) {
+        if (!com.smboutique.api.security.BoutiqueAccess.isSuperAdmin(user) && com.smboutique.api.security.BoutiqueAccess.isForeign(stock, com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(user))) {
+            throw new IllegalArgumentException("Ce stock n'appartient pas à votre boutique");
+        }
+    }
+
+    private java.util.Optional<Stock> findBoutiqueLevelStock(Long produitId, Long boutiqueId) {
+        java.util.List<Stock> stocks = stockService.getStocksByProduitAndBoutique(produitId, boutiqueId);
+        if (stocks == null) return java.util.Optional.empty();
+        return stocks.stream().filter(s -> s.getMagasin() == null).findFirst();
+    }
+
     @Override
     @org.springframework.transaction.annotation.Transactional
     public com.smboutique.api.model.Mouvement createUtilisation(com.smboutique.api.dto.UtilisationRequest req, com.smboutique.api.model.Utilisateur currentUser) {
@@ -327,10 +342,11 @@ public class MouvementServiceImpl implements MouvementService {
         } else {
             // pick boutique-level stock for current user's boutique
             if (currentUser.getBoutique() == null) throw new IllegalArgumentException("Utilisateur sans boutique");
-            java.util.List<Stock> stocks = stockService.getStocksByProduitAndBoutique(req.produitId, currentUser.getBoutique().getId());
-            if (stocks == null || stocks.isEmpty()) throw new IllegalArgumentException("Stock introuvable pour ce produit et boutique");
-            stock = stocks.get(0);
+            stock = findBoutiqueLevelStock(req.produitId, currentUser.getBoutique().getId())
+                    .orElseThrow(() -> new IllegalArgumentException("Stock introuvable pour ce produit et boutique"));
         }
+
+        verifierBoutique(stock, currentUser);
 
         if (stock.getQuantiteDisponible() == null || stock.getQuantiteDisponible() < req.quantite) {
             throw new IllegalArgumentException("Quantité insuffisante en stock");
@@ -376,6 +392,8 @@ public class MouvementServiceImpl implements MouvementService {
             up.setDate(java.time.LocalDate.now());
             up.setType(sous);
             up.setProduit(produit);
+            up.setBoutique(saved.getBoutique());
+            up.setMagasin(saved.getMagasin());
             up.setMouvementId(saved.getId());
             utilisationPertesService.save(up);
         } catch (Exception ex) {
@@ -413,13 +431,18 @@ public class MouvementServiceImpl implements MouvementService {
                 targetStock = stockService.getStockByProduitAndMagasin(mouvementDetails.getProduit().getId(), mouvementDetails.getMagasin().getId()).orElse(null);
             }
         }
+        // No location given and same produit: keep the stock the mouvement already applies to
+        if (targetStock == null && oldStock != null && oldStock.getProduit() != null && mouvementDetails.getMagasin() == null
+                && mouvementDetails.getProduit() != null && java.util.Objects.equals(oldStock.getProduit().getId(), mouvementDetails.getProduit().getId())) {
+            targetStock = oldStock;
+        }
         if (targetStock == null) {
             if (currentUser.getBoutique() != null && mouvementDetails.getProduit() != null && mouvementDetails.getProduit().getId() != null) {
-                java.util.List<Stock> stocks = stockService.getStocksByProduitAndBoutique(mouvementDetails.getProduit().getId(), currentUser.getBoutique().getId());
-                if (stocks != null && !stocks.isEmpty()) targetStock = stocks.get(0);
+                targetStock = findBoutiqueLevelStock(mouvementDetails.getProduit().getId(), currentUser.getBoutique().getId()).orElse(null);
             }
         }
         if (targetStock == null) throw new IllegalArgumentException("Stock cible introuvable pour la mise à jour");
+        verifierBoutique(targetStock, currentUser);
 
         // Lock involved stocks in deterministic order to reduce deadlocks
         if (oldStock != null && oldStock.getId() != null && targetStock.getId() != null && !oldStock.getId().equals(targetStock.getId())) {
@@ -523,10 +546,11 @@ public class MouvementServiceImpl implements MouvementService {
             stock = stockService.getStockByProduitAndMagasin(up.getProduit().getId(), up.getMagasin().getId()).orElse(null);
             if (stock == null) throw new IllegalArgumentException("Stock introuvable pour ce produit et magasin");
         } else {
-            java.util.List<Stock> stocks = stockService.getStocksByProduitAndBoutique(up.getProduit().getId(), boutiqueId);
-            if (stocks == null || stocks.isEmpty()) throw new IllegalArgumentException("Stock introuvable pour ce produit et boutique");
-            stock = stocks.get(0);
+            stock = findBoutiqueLevelStock(up.getProduit().getId(), boutiqueId)
+                    .orElseThrow(() -> new IllegalArgumentException("Stock introuvable pour ce produit et boutique"));
         }
+
+        verifierBoutique(stock, currentUser);
 
         if (stock.getQuantiteDisponible() == null || stock.getQuantiteDisponible() < up.getQuantite()) {
             throw new IllegalArgumentException("Quantité insuffisante en stock");

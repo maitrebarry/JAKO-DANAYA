@@ -6,7 +6,10 @@ import java.math.BigDecimal;
 
 @Entity
 @Data
-@Table(name = "ligne_reception")
+@Table(name = "ligne_reception", indexes = {
+        @Index(name = "idx_ligne_reception_id_reception", columnList = "id_reception"),
+        @Index(name = "idx_ligne_reception_id_produit", columnList = "id_produit")
+})
 public class LigneReception {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -29,6 +29,9 @@ public class TransferController {
     @Autowired
     private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
 
+    @Autowired
+    private com.smboutique.api.repository.MagasinRepository magasinRepository;
+
     private Utilisateur getCurrentUser() {
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getName() == null) {
@@ -43,6 +46,35 @@ public class TransferController {
         return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
     }
 
+    private boolean isSuperAdmin(Utilisateur user) {
+        return user != null && user.getRoles() != null && user.getRoles().stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r.getName()));
+    }
+
+    // Only a superadmin may move stock outside their own boutique.
+    private boolean canAccessBoutique(Utilisateur user, Long boutiqueId) {
+        if (isSuperAdmin(user)) return true;
+        return boutiqueId != null && user.getBoutique() != null && boutiqueId.equals(user.getBoutique().getId());
+    }
+
+    private Long boutiqueIdOf(com.smboutique.api.model.Magasin magasin) {
+        return magasin != null && magasin.getBoutique() != null ? magasin.getBoutique().getId() : null;
+    }
+
+    private boolean canAccessStock(Utilisateur user, Long stockId) {
+        return stockRepository.findById(stockId)
+                .map(s -> canAccessBoutique(user, s.getMagasin() != null ? boutiqueIdOf(s.getMagasin())
+                        : (s.getBoutique() != null ? s.getBoutique().getId() : null)))
+                .orElse(true); // unknown stock: let the service report "Stock introuvable"
+    }
+
+    private boolean canAccessLocation(Utilisateur user, String type, Long id) {
+        if (id == null) return isSuperAdmin(user);
+        Long boutiqueId = "MAGASIN".equalsIgnoreCase(type)
+                ? boutiqueIdOf(magasinRepository.findById(id).orElse(null))
+                : id;
+        return canAccessBoutique(user, boutiqueId);
+    }
+
     public static class TransferRequest {
         public Long sourceStockId;
         public Long destStockId;
@@ -55,6 +87,13 @@ public class TransferController {
             Utilisateur user = getCurrentUser();
             if (!hasPermission(user, "TRANSFERT_CREER") && !hasPermission(user, "INVENTAIRE_MODIFIER")) {
                 return ResponseEntity.status(403).body("Permission refusée pour effectuer un transfert");
+            }
+
+            if (req.sourceStockId == null || req.destStockId == null) {
+                return ResponseEntity.badRequest().body("Stock source et stock destination requis");
+            }
+            if (!canAccessStock(user, req.sourceStockId) || !canAccessStock(user, req.destStockId)) {
+                return ResponseEntity.status(403).body("Transfert refusé : ce stock n'appartient pas à votre boutique");
             }
 
             transferService.transfer(req.sourceStockId, req.destStockId, req.quantite);
@@ -82,6 +121,9 @@ public class TransferController {
                 return ResponseEntity.status(403).body("Permission refusée pour effectuer un transfert");
             }
             if (req.items == null || req.items.isEmpty()) return ResponseEntity.badRequest().body(java.util.Map.of("error", "items requis"));
+            if (!canAccessLocation(user, req.sourceType, req.sourceId) || !canAccessLocation(user, req.destType, req.destId)) {
+                return ResponseEntity.status(403).body(java.util.Map.of("error", "Transfert refusé : cet emplacement n'appartient pas à votre boutique"));
+            }
             java.util.List<com.smboutique.api.service.TransferModuleService.TransferItem> items = new java.util.ArrayList<>();
             for (TransferController.LocationTransferItem i : req.items) {
                 int q = i.quantite != null ? i.quantite : 0;

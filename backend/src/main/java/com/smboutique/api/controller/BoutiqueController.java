@@ -181,7 +181,7 @@ public class BoutiqueController {
     /** Enregistre un fichier uploadé (logo/cachet/signature) et renvoie son chemin public, ou null si absent. */
     private String storeBoutiqueFile(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) return null;
-        String fileName = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
+        String fileName = com.smboutique.api.util.UploadNames.unique(file.getOriginalFilename());
         Path uploadPath = Paths.get(UPLOAD_DIR);
         if (!Files.exists(uploadPath)) {
             Files.createDirectories(uploadPath);
@@ -220,7 +220,7 @@ public class BoutiqueController {
         }
 
         if (logo != null && !logo.isEmpty()) {
-            String fileName = UUID.randomUUID().toString() + "_" + logo.getOriginalFilename();
+            String fileName = com.smboutique.api.util.UploadNames.unique(logo.getOriginalFilename());
             Path uploadPath = Paths.get(UPLOAD_DIR);
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
@@ -275,7 +275,7 @@ public class BoutiqueController {
 
                     if (logo != null && !logo.isEmpty()) {
                         try {
-                            String fileName = UUID.randomUUID().toString() + "_" + logo.getOriginalFilename();
+                            String fileName = com.smboutique.api.util.UploadNames.unique(logo.getOriginalFilename());
                             Path uploadPath = Paths.get(UPLOAD_DIR);
                             if (!Files.exists(uploadPath)) {
                                 Files.createDirectories(uploadPath);

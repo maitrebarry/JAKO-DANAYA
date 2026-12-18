@@ -205,7 +205,7 @@ public class ProduitController {
 
         // Handle image
         if (imageFile != null && !imageFile.isEmpty()) {
-            String fileName = UUID.randomUUID().toString() + "_" + imageFile.getOriginalFilename();
+            String fileName = com.smboutique.api.util.UploadNames.unique(imageFile.getOriginalFilename());
             Path uploadPath = Paths.get(UPLOAD_DIR);
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
@@ -393,7 +393,7 @@ public class ProduitController {
                     // Handle image
                     if (imageFile != null && !imageFile.isEmpty()) {
                         try {
-                            String fileName = UUID.randomUUID().toString() + "_" + imageFile.getOriginalFilename();
+                            String fileName = com.smboutique.api.util.UploadNames.unique(imageFile.getOriginalFilename());
                             Path uploadPath = Paths.get(UPLOAD_DIR);
                             if (!Files.exists(uploadPath)) {
                                 Files.createDirectories(uploadPath);

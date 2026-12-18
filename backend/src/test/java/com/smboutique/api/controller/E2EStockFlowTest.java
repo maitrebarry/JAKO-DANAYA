@@ -140,7 +140,10 @@ public class E2EStockFlowTest {
         Permission p3 = permissionRepository.findByName("INVENTAIRE_MODIFIER").orElseGet(() -> {
             Permission x = new Permission(); x.setName("INVENTAIRE_MODIFIER"); return permissionRepository.save(x);
         });
-        user.setPermissions(java.util.Set.of(p1, p2, p3));
+        Permission p4 = permissionRepository.findByName("RECEPTION_CREER").orElseGet(() -> {
+            Permission x = new Permission(); x.setName("RECEPTION_CREER"); return permissionRepository.save(x);
+        });
+        user.setPermissions(java.util.Set.of(p1, p2, p3, p4));
         user = utilisateurRepository.save(user);
 
         // set authentication name to user's email for controller code that uses SecurityContextHolder
@@ -165,7 +168,7 @@ public class E2EStockFlowTest {
         LigneCommande lc = new LigneCommande();
         lc.setCommandeFournisseur(cmd);
         lc.setStock(magasinStock);
-        lc.setQuantite(0);
+        lc.setQuantite(10);
         lc.setQuantiteLivre(0);
         lc = ligneCommandeRepository.save(lc);
 

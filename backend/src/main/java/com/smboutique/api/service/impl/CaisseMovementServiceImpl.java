@@ -2,7 +2,6 @@ package com.smboutique.api.service.impl;
 
 import com.smboutique.api.model.CaisseMovement;
 import com.smboutique.api.dto.CaisseMovementDto;
-import com.smboutique.api.model.CaisseMovement;
 import com.smboutique.api.repository.CaisseMovementRepository;
 import com.smboutique.api.repository.BoutiqueRepository;
 import com.smboutique.api.service.CaisseMovementService;

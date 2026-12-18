@@ -12,4 +12,8 @@ public interface PaiementRepository extends JpaRepository<Paiement, Long> {
     // Find payments for a given commande, ordered by date (ascending)
     @org.springframework.data.jpa.repository.Query("SELECT p FROM Paiement p WHERE p.commandeFournisseur.id = :commandeId ORDER BY p.datePaie ASC")
     java.util.List<com.smboutique.api.model.Paiement> findByCommandeFournisseurId(@org.springframework.data.repository.query.Param("commandeId") Long commandeId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from Paiement e where e.id = :id")
+    java.util.Optional<Paiement> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
 }

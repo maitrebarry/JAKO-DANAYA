@@ -100,6 +100,9 @@ public class CommandeFournisseurController {
     private com.smboutique.api.repository.ReceptionRepository receptionRepository;
 
     @Autowired
+    private com.smboutique.api.repository.PaiementRepository paiementRepository;
+
+    @Autowired
     private PdfService pdfService;
 
     private Utilisateur getCurrentUser() {
@@ -115,6 +118,17 @@ public class CommandeFournisseurController {
         if (user == null) return false;
         // Determine superadmin by role membership only
         return user.getRoles() != null && user.getRoles().stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r.getName()));
+    }
+
+    private boolean peut(Utilisateur user, String... permissions) {
+        if (isSuperAdmin(user)) return true;
+        for (String p : permissions) if (utilisateurService.hasPermission(user, p)) return true;
+        return false;
+    }
+
+    private ResponseEntity<Object> refus(int status, String message) {
+        com.smboutique.api.util.TxUtils.annulerTransaction();
+        return ResponseEntity.status(status).body(Map.of("error", message));
     }
 
     @GetMapping
@@ -309,6 +323,9 @@ public class CommandeFournisseurController {
                 for (CommandeFournisseurRequest.ProduitSelectionne ps : request.getProduitsSelectionnes()) {
                     if (ps == null || ps.getId_stock() == null) continue;
 
+                    if (com.smboutique.api.security.BoutiqueAccess.isForeign(stockRepository.findById(ps.getId_stock()).orElse(null), boutique.getId())) {
+                        return ResponseEntity.status(403).build();
+                    }
                     com.smboutique.api.model.LigneCommande ligne = new com.smboutique.api.model.LigneCommande();
                     Stock stock = new Stock();
                     stock.setId(ps.getId_stock());
@@ -326,6 +343,7 @@ public class CommandeFournisseurController {
                         ligne.setEmballage(emb);
                     }
 
+                    if (effectiveQty <= 0) throw new IllegalArgumentException("Quantité invalide");
                     ligne.setQuantite(effectiveQty);
                     ligne.setQuantiteConditionnement(ps.getQuantiteConditionnement());
                     ligne.setNewPrice((int) ps.getPrix());
@@ -421,30 +439,25 @@ public class CommandeFournisseurController {
                 mouvementService.log("PAIEMENT", "COMMANDE_FOURNISSEUR", "Paiement reçu pour commande fournisseur", cmd.getId(), cmd.getBoutique() != null ? cmd.getBoutique().getId() : null, null, current != null ? current.getId() : null, Double.valueOf(montant));
             } catch (Exception e) { /* ignore */ }
 
-            boolean caisseUpdated = false;
-            Integer caisseNewTotal = null;
-            try {
-                cmd.setPaie(paieExistante + montant);
-                CommandeFournisseur updated = commandeFournisseurService.save(cmd);
-                if (caisseUpdated) {
-                    return ResponseEntity.ok().header("X-Caisse-Updated", "true").header("X-Caisse-Total", String.valueOf(caisseNewTotal)).body(updated);
-                }
-                return ResponseEntity.ok(updated);
-            } catch (Exception ex) {
-                System.out.println("Warning: unable to persist paiement record: " + ex.getMessage());
-                cmd.setPaie(paieExistante + montant);
-                return ResponseEntity.ok(commandeFournisseurService.save(cmd));
-            }
+            cmd.setPaie(paieExistante + montant);
+            return ResponseEntity.ok(commandeFournisseurService.save(cmd));
         } catch (Exception e) {
-            System.out.println("Warning: unable to persist paiement record: " + e.getMessage());
+            logger.error("Paiement de la commande {} non enregistré: {}", id, e.getMessage(), e);
+            com.smboutique.api.util.TxUtils.annulerTransaction();
+            return ResponseEntity.status(500).build();
         }
-        cmd.setPaie(paieExistante + montant);
-        return ResponseEntity.ok(commandeFournisseurService.save(cmd));
     }
 
     @PostMapping("/{id}/reception")
     @Transactional
     public ResponseEntity<CommandeFournisseur> enregistrerReception(@PathVariable Long id, @RequestBody ReceptionRequest request, @RequestParam Long boutiqueId) {
+        Utilisateur current = getCurrentUser();
+        if (!peut(current, "RECEPTION_ECRITURE", "RECEPTION_CREER", "RECEPTION_MODIFIER")
+                || !com.smboutique.api.security.BoutiqueAccess.canAccess(current, boutiqueId)) {
+            return ResponseEntity.status(403).build();
+        }
+        // Verrou : évite de réceptionner deux fois la même quantité en cas de double validation.
+        commandeFournisseurRepository.findByIdForUpdate(id);
         return commandeFournisseurService.findByIdAndBoutiqueId(id, boutiqueId)
                 .map(cmd -> {
                     try {
@@ -459,6 +472,9 @@ public class CommandeFournisseurController {
                                 }
 
                                 ligneCommandeRepository.findById(ligneId).ifPresent(existing -> {
+                                    if (existing.getCommandeFournisseur() != null && !id.equals(existing.getCommandeFournisseur().getId())) {
+                                        throw new IllegalArgumentException("Cette ligne n'appartient pas à la commande");
+                                    }
                                     // Determine new delivered quantity in UNITS. Accept either quantiteLivre (units) or quantiteConditionnement (conditionnement count)
                                     final com.smboutique.api.model.ProduitEmballage emb = (l.getQuantiteConditionnement() != null)
                                             ? resolveEmballage(l.getId_emballage(), existing.getStock())
@@ -474,6 +490,12 @@ public class CommandeFournisseurController {
                                     }
                                     Integer oldQteLivre = existing.getQuantiteLivre() != null ? existing.getQuantiteLivre() : 0;
                                     int delta = (newQteLivre != null ? newQteLivre : 0) - oldQteLivre;
+                                    if (delta < 0) {
+                                        throw new IllegalArgumentException("Pour diminuer une quantité reçue, annulez la réception concernée");
+                                    }
+                                    if (delta > 0 && existing.getQuantite() != null && newQteLivre > existing.getQuantite()) {
+                                        throw new IllegalArgumentException("Quantité reçue supérieure à la quantité commandée");
+                                    }
                                     // update delivered quantity on ligne
                                     existing.setQuantiteLivre(newQteLivre);
                                     ligneCommandeRepository.save(existing);
@@ -549,6 +571,7 @@ public class CommandeFournisseurController {
                         CommandeFournisseur updated = commandeFournisseurService.save(cmd);
                         return ResponseEntity.ok(updated);
                     } catch (IllegalArgumentException ex) {
+                        com.smboutique.api.util.TxUtils.annulerTransaction();
                         return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_REQUEST).header("X-Error-Message", ex.getMessage()).body((CommandeFournisseur) null);
                     }
                 })
@@ -633,6 +656,7 @@ public class CommandeFournisseurController {
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> updateCommandeFournisseur(@PathVariable Long id, @RequestBody CommandeFournisseurRequest request) {
         Utilisateur current = getCurrentUser();
         return commandeFournisseurService.findById(id)
@@ -641,6 +665,13 @@ public class CommandeFournisseurController {
                     if (!isSuperAdmin(current) && (current.getBoutique() == null || !current.getBoutique().getId().equals(commande.getBoutique().getId()))) {
                         return ResponseEntity.status(403).body("Accès refusé");
                     }
+                    if (!peut(current, "COMMANDE_MODIFIER", "COMMANDE_CREER")) {
+                        return refus(403, "Permission insuffisante pour modifier une commande");
+                    }
+                    if (commande.getPaie() != null && request.getTotal() < commande.getPaie()) {
+                        return refus(409, "Le total ne peut pas être inférieur au montant déjà payé (" + commande.getPaie() + ")");
+                    }
+                    Long commandeBoutiqueId = commande.getBoutique() != null ? commande.getBoutique().getId() : null;
 
                     // Update main fields
                     commande.setReference(request.getReference());
@@ -682,6 +713,7 @@ public class CommandeFournisseurController {
                                     if (ps.getQuantiteConditionnement() < 0) {
                                         java.util.Map<String, Object> err = new java.util.HashMap<>();
                                         err.put("error", "Quantité invalide");
+                                        com.smboutique.api.util.TxUtils.annulerTransaction();
                                         return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_REQUEST).body(err);
                                     }
                                     Stock fullStock = existing.getStock() != null && existing.getStock().getProduit() != null
@@ -692,11 +724,17 @@ public class CommandeFournisseurController {
                                     } catch (IllegalArgumentException ex) {
                                         java.util.Map<String, Object> err = new java.util.HashMap<>();
                                         err.put("error", ex.getMessage());
+                                        com.smboutique.api.util.TxUtils.annulerTransaction();
                                         return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_REQUEST).body(err);
                                     }
                                     int mul = multiplierFor(emb, fullStock);
                                     effectiveQty = ps.getQuantiteConditionnement() * mul;
                                     existing.setEmballage(emb);
+                                }
+                                if (effectiveQty <= 0) return refus(400, "Quantité invalide");
+                                int dejaRecu = existing.getQuantiteLivre() != null ? existing.getQuantiteLivre() : 0;
+                                if (effectiveQty < dejaRecu) {
+                                    return refus(409, "La quantité commandée ne peut pas être inférieure à la quantité déjà reçue (" + dejaRecu + ")");
                                 }
                                 existing.setQuantite(effectiveQty);
                                 existing.setQuantiteConditionnement(ps.getQuantiteConditionnement());
@@ -721,12 +759,16 @@ public class CommandeFournisseurController {
                                     continue; // skip invalid stock id
                                 }
                                 Stock s = stockOpt.get();
+                                if (com.smboutique.api.security.BoutiqueAccess.isForeign(s, commandeBoutiqueId)) {
+                                    return refus(403, "Ce stock n'appartient pas à la boutique de la commande");
+                                }
                                 newL.setStock(s);
                                 int effectiveQtyNew = ps.getQuantite();
                                 if (ps.getQuantiteConditionnement() != null) {
                                     if (ps.getQuantiteConditionnement() < 0) {
                                         java.util.Map<String, Object> err = new java.util.HashMap<>();
                                         err.put("error", "Quantité invalide");
+                                        com.smboutique.api.util.TxUtils.annulerTransaction();
                                         return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_REQUEST).body(err);
                                     }
                                     com.smboutique.api.model.ProduitEmballage embNew;
@@ -735,12 +777,14 @@ public class CommandeFournisseurController {
                                     } catch (IllegalArgumentException ex) {
                                         java.util.Map<String, Object> err = new java.util.HashMap<>();
                                         err.put("error", ex.getMessage());
+                                        com.smboutique.api.util.TxUtils.annulerTransaction();
                                         return ResponseEntity.status(org.springframework.http.HttpStatus.BAD_REQUEST).body(err);
                                     }
                                     int mul = multiplierFor(embNew, s);
                                     effectiveQtyNew = ps.getQuantiteConditionnement() * mul;
                                     newL.setEmballage(embNew);
                                 }
+                                if (effectiveQtyNew <= 0) return refus(400, "Quantité invalide");
                                 newL.setQuantite(effectiveQtyNew);
                                 newL.setQuantiteConditionnement(ps.getQuantiteConditionnement());
                                 newL.setNewPrice((int) ps.getPrix());
@@ -781,6 +825,7 @@ public class CommandeFournisseurController {
                         java.util.Map<String, Object> err = new java.util.HashMap<>();
                         err.put("error", "Impossible de supprimer certaines lignes car des quantités ont déjà été réceptionnées");
                         err.put("blockedLignes", blockedDeletes);
+                        com.smboutique.api.util.TxUtils.annulerTransaction();
                         return ResponseEntity.badRequest().body(err);
                     }
 
@@ -794,9 +839,20 @@ public class CommandeFournisseurController {
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> deleteCommandeFournisseur(@PathVariable Long id) {
+        Utilisateur current = getCurrentUser();
+        if (!peut(current, "COMMANDE_SUPPRIMER")) {
+            return refus(403, "Permission insuffisante pour supprimer une commande");
+        }
         return commandeFournisseurService.findById(id)
                 .map(commandeFournisseur -> {
+                    if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, commandeFournisseur.getBoutique())) {
+                        return refus(403, "Accès refusé");
+                    }
+                    if (!paiementRepository.findByCommandeFournisseurId(id).isEmpty()) {
+                        return refus(409, "Cette commande a des paiements enregistrés : elle ne peut pas être supprimée");
+                    }
                     // Check if there are any receptions for this commande
                     List<Reception> receptions = receptionRepository.findByCommandeFournisseurId(id);
                     if (!receptions.isEmpty()) {

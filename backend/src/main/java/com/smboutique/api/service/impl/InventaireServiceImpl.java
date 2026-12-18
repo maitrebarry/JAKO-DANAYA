@@ -178,6 +178,9 @@ public class InventaireServiceImpl implements InventaireService {
                 java.util.List<com.smboutique.api.model.Stock> stocks = stockRepository.findByProduitIdAndBoutiqueIdAndMagasinIsNull(produitId, boutiqueId);
                 if (stocks != null && !stocks.isEmpty()) stock = stocks.get(0);
             }
+            if (stock != null && stock.getId() != null) {
+                stock = stockRepository.findByIdForUpdate(stock.getId()).orElse(stock);
+            }
             // If still null, create a new stock entry tied to the inventaire's own scope
             if (stock == null) {
                 stock = new com.smboutique.api.model.Stock();

@@ -21,6 +21,9 @@ public class UtilisationPertesController {
     @Autowired
     private com.smboutique.api.service.MouvementService mouvementService;
 
+    @Autowired
+    private com.smboutique.api.repository.UtilisationPertesRepository utilisationPertesRepository;
+
     private com.smboutique.api.model.Utilisateur getCurrentUser() {
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getName() == null) {
@@ -41,7 +44,8 @@ public class UtilisationPertesController {
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "UTILISA_PERTE_VOIR")) {
             throw new org.springframework.security.access.AccessDeniedException("Permission requise: UTILISA_PERTE_VOIR");
         }
-        return utilisationPertesService.findAll();
+        if (isSuperAdmin(user)) return utilisationPertesService.findAll();
+        return utilisationPertesRepository.findByBoutiqueProprietaire(com.smboutique.api.security.BoutiqueAccess.scope(user, null));
     }
 
     @GetMapping("/mouvement/{mouvementId}")
@@ -65,13 +69,14 @@ public class UtilisationPertesController {
     }
 
     @PostMapping
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<UtilisationPertes> createUtilisationPertes(@RequestBody UtilisationPertes utilisationPertes) {
         com.smboutique.api.model.Utilisateur user = getCurrentUser();
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "UTILISA_PERTE_CREER")) {
             return ResponseEntity.<UtilisationPertes>status(403).body(null);
         }
         // determine boutique for this utilisation_pertes
-        if (utilisationPertes.getBoutique() == null) {
+        if (utilisationPertes.getBoutique() == null || !isSuperAdmin(user)) {
             utilisationPertes.setBoutique(user.getBoutique());
         }
         try {
@@ -81,13 +86,16 @@ public class UtilisationPertesController {
             if (savedOpt.isPresent()) return ResponseEntity.ok(savedOpt.get());
             return ResponseEntity.ok(utilisationPertesService.save(utilisationPertes));
         } catch (IllegalArgumentException ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.<UtilisationPertes>badRequest().body(null);
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.<UtilisationPertes>status(500).body(null);
         }
     }
 
     @PutMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<UtilisationPertes> updateUtilisationPertes(@PathVariable Long id, @RequestBody UtilisationPertes utilisationPertesDetails) {
         com.smboutique.api.model.Utilisateur user = getCurrentUser();
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "UTILISA_PERTE_MODIFIER")) {
@@ -101,7 +109,7 @@ public class UtilisationPertesController {
         utilisationPertes.setDate(utilisationPertesDetails.getDate());
         utilisationPertes.setType(utilisationPertesDetails.getType());
         utilisationPertes.setProduit(utilisationPertesDetails.getProduit());
-        if (utilisationPertesDetails.getBoutique() != null) utilisationPertes.setBoutique(utilisationPertesDetails.getBoutique());
+        if (utilisationPertesDetails.getBoutique() != null && isSuperAdmin(user)) utilisationPertes.setBoutique(utilisationPertesDetails.getBoutique());
         if (utilisationPertesDetails.getMagasin() != null) utilisationPertes.setMagasin(utilisationPertesDetails.getMagasin());
 
         // persist utilisationPertes first to have latest data
@@ -112,6 +120,7 @@ public class UtilisationPertesController {
                 // build mouvement details and delegate update
                 com.smboutique.api.model.Mouvement mvDetails = new com.smboutique.api.model.Mouvement();
                 mvDetails.setProduit(saved.getProduit());
+                mvDetails.setMagasin(saved.getMagasin());
                 mvDetails.setQuantite(saved.getQuantite());
                 mvDetails.setDescription(saved.getMotif());
                 mvDetails.setSousType(saved.getType());
@@ -124,8 +133,10 @@ public class UtilisationPertesController {
                 saved = utilisationPertesService.findByMouvementId(mv.getId()).orElse(saved);
             }
         } catch (IllegalArgumentException ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.<UtilisationPertes>badRequest().body(null);
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.<UtilisationPertes>status(500).body(null);
         }
 
@@ -133,6 +144,7 @@ public class UtilisationPertesController {
     }
 
     @DeleteMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<Void> deleteUtilisationPertes(@PathVariable Long id) {
         com.smboutique.api.model.Utilisateur user = getCurrentUser();
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "UTILISA_PERTE_SUPPRIMER")) {
@@ -148,6 +160,7 @@ public class UtilisationPertesController {
             utilisationPertesService.deleteById(id);
             return ResponseEntity.ok().<Void>build();
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.<Void>status(500).build();
         }
     }

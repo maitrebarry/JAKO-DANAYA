@@ -5,7 +5,6 @@ import com.smboutique.api.dto.TopProductDTO;
 import com.smboutique.api.dto.ValeurStockDTO;
 import com.smboutique.api.dto.VenteJournalierDTO;
 import com.smboutique.api.model.LigneVente;
-import com.smboutique.api.model.Produit;
 import com.smboutique.api.model.Stock;
 import com.smboutique.api.repository.LigneVenteRepository;
 import com.smboutique.api.repository.ProduitRepository;
@@ -49,7 +48,11 @@ public class RapportService {
 
         List<VenteJournalierDTO> result = new ArrayList<>();
         for (var entry : grouped.entrySet()) {
-            long montant = entry.getValue().stream().mapToLong(l -> (l.getQuantite() != null ? l.getQuantite() : 0) * (l.getNewPrice() != null ? l.getNewPrice() : 0)).sum();
+            long montant = entry.getValue().stream().mapToLong(l -> (long) (l.getQuantite() != null ? l.getQuantite() : 0) * (l.getNewPrice() != null ? l.getNewPrice() : 0)).sum();
+            // Les lignes sont au prix catalogue : retirer la remise de chaque vente (une seule fois par vente).
+            Map<Long, Integer> remises = new HashMap<>();
+            entry.getValue().forEach(l -> remises.put(l.getVente().getId(), l.getVente().getRemise() != null ? l.getVente().getRemise() : 0));
+            montant -= remises.values().stream().mapToLong(Integer::longValue).sum();
             long nombreVentes = entry.getValue().stream().map(l -> l.getVente().getId()).distinct().count();
             result.add(new VenteJournalierDTO(entry.getKey(), nombreVentes, montant));
         }

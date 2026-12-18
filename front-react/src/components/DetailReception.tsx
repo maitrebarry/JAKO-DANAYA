@@ -47,7 +47,9 @@ const DetailReception: React.FC = () => {
     if (!id) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API}/receptions/${id}/detail`);
+      const res = await fetch(`${API}/receptions/${id}/detail`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("smb_token")}` }
+      });
       if (!res.ok) throw new Error('Erreur lors du chargement');
       const data = await res.json();
       setDetail(data);

@@ -10,7 +10,11 @@ import java.math.BigDecimal;
 @Entity
 @Data
 @ToString(exclude = {"produit"})
-@Table(name = "stock")
+@Table(name = "stock", indexes = {
+        @Index(name = "idx_stock_id_produit", columnList = "id_produit"),
+        @Index(name = "idx_stock_id_magasin", columnList = "id_magasin"),
+        @Index(name = "idx_stock_id_boutique", columnList = "id_boutique")
+})
 public class Stock {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

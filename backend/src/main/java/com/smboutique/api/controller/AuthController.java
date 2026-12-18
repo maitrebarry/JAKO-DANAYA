@@ -278,7 +278,7 @@ public class AuthController {
         try {
             java.nio.file.Path uploadPath = java.nio.file.Paths.get(userPhotoDir);
             java.nio.file.Files.createDirectories(uploadPath);
-            String original = java.util.UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
+            String original = com.smboutique.api.util.UploadNames.unique(file.getOriginalFilename());
             java.nio.file.Path dest = uploadPath.resolve(original);
             try (java.io.InputStream in = file.getInputStream()) {
                 java.nio.file.Files.copy(in, dest, java.nio.file.StandardCopyOption.REPLACE_EXISTING);

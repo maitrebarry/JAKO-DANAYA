@@ -41,6 +41,9 @@ public class UtilisateurController {
     private com.smboutique.api.repository.PermissionRepository permissionRepository;
 
     @Autowired
+    private com.smboutique.api.repository.RoleRepository roleRepository;
+
+    @Autowired
     private com.smboutique.api.service.UserPurgeService userPurgeService;
 
     @Autowired
@@ -100,6 +103,20 @@ public class UtilisateurController {
             forbidden.addAll(java.util.Arrays.asList("SUPERADMIN", "ADMIN", "MANAGER"));
         }
         return forbidden;
+    }
+
+    /** Relit les rôles en base : le nom envoyé par le client ne prouve rien, seul l'identifiant compte. */
+    private java.util.Set<com.smboutique.api.model.Role> chargerRoles(java.util.Set<com.smboutique.api.model.Role> demandes) {
+        java.util.Set<com.smboutique.api.model.Role> roles = new java.util.HashSet<>();
+        for (com.smboutique.api.model.Role r : demandes) {
+            if (r == null) continue;
+            Optional<com.smboutique.api.model.Role> role = r.getId() != null
+                    ? roleRepository.findById(r.getId())
+                    : (r.getName() != null ? roleRepository.findByName(r.getName()) : Optional.empty());
+            roles.add(role.orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Rôle introuvable")));
+        }
+        return roles;
     }
 
     @GetMapping
@@ -224,6 +241,7 @@ public class UtilisateurController {
         // Validate roles: disallow assigning roles equal or higher than current user's allowed scope
         java.util.Set<String> forbidden = computeForbiddenRolesForCurrentUser(current);
         if (utilisateur.getRoles() != null) {
+            utilisateur.setRoles(chargerRoles(utilisateur.getRoles()));
             boolean forbiddenRoleAssigned = utilisateur.getRoles().stream()
                     .anyMatch(r -> r.getName() != null && forbidden.contains(r.getName().toUpperCase()));
             if (forbiddenRoleAssigned) {
@@ -364,7 +382,12 @@ public class UtilisateurController {
         // Validate roles assignment: disallow assigning equal or higher roles
         java.util.Set<String> forbidden = computeForbiddenRolesForCurrentUser(current);
         if (utilisateurDetails.getRoles() != null) {
+            utilisateurDetails.setRoles(chargerRoles(utilisateurDetails.getRoles()));
+            // Un rôle que l'utilisateur possède déjà peut être conservé ; seul l'ajout est contrôlé.
+            java.util.Set<Long> dejaAttribues = new java.util.HashSet<>();
+            if (existing.getRoles() != null) existing.getRoles().forEach(r -> dejaAttribues.add(r.getId()));
             boolean forbiddenRoleAssigned = utilisateurDetails.getRoles().stream()
+                    .filter(r -> !dejaAttribues.contains(r.getId()))
                     .anyMatch(r -> r.getName() != null && forbidden.contains(r.getName().toUpperCase()));
             if (forbiddenRoleAssigned) {
                 return ResponseEntity.status(403)

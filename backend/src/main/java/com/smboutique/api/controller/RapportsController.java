@@ -1,9 +1,5 @@
 package com.smboutique.api.controller;
 
-import com.smboutique.api.dto.TopProductDTO;
-import com.smboutique.api.dto.ValeurStockDTO;
-import com.smboutique.api.dto.VenteJournalierDTO;
-import com.smboutique.api.dto.StockReportItemDTO;
 import com.smboutique.api.service.RapportService;
 import com.smboutique.api.service.UtilisateurService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +8,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/rapports")

@@ -7,7 +7,10 @@ import lombok.AccessLevel;
 
 @Entity
 @Data
-@Table(name = "ligne_vente")
+@Table(name = "ligne_vente", indexes = {
+        @Index(name = "idx_ligne_vente_id_vente", columnList = "id_vente"),
+        @Index(name = "idx_ligne_vente_id_produit", columnList = "id_produit")
+})
 public class LigneVente {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

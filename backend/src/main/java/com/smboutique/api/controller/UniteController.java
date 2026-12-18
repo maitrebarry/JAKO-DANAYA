@@ -46,7 +46,7 @@ public class UniteController {
 
     private boolean hasPermission(Utilisateur user, String permissionName) {
         if (user == null) return false;
-        return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
+        return (user.getPermissions() != null && user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName))) || utilisateurService.hasPermission(user, permissionName);
     }
 
     @GetMapping

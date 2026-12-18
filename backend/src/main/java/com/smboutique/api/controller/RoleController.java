@@ -29,11 +29,13 @@ public class RoleController {
     }
 
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public Role createRole(@RequestBody Role role) {
         return roleService.save(role);
     }
 
     @PutMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<Role> updateRole(@PathVariable Long id, @RequestBody Role roleDetails) {
         return roleService.findById(id)
                 .map(role -> {
@@ -46,6 +48,7 @@ public class RoleController {
     }
 
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<Void> deleteRole(@PathVariable Long id) {
         return roleService.findById(id)
                 .map(role -> {

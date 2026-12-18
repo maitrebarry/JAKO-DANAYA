@@ -29,11 +29,13 @@ public class PermissionController {
     }
 
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public Permission createPermission(@RequestBody Permission permission) {
         return permissionService.save(permission);
     }
 
     @PutMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<Permission> updatePermission(@PathVariable Long id, @RequestBody Permission permissionDetails) {
         return permissionService.findById(id)
                 .map(permission -> {
@@ -45,6 +47,7 @@ public class PermissionController {
     }
 
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<Void> deletePermission(@PathVariable Long id) {
         return permissionService.findById(id)
                 .map(permission -> {

@@ -30,6 +30,9 @@ public class VenteController {
     private com.smboutique.api.service.InventaireService inventaireService;
 
     @Autowired
+    private com.smboutique.api.service.VenteSuppressionService venteSuppressionService;
+
+    @Autowired
     private com.smboutique.api.service.UtilisateurService utilisateurService;
 
     @Autowired
@@ -76,7 +79,7 @@ public class VenteController {
 
     private boolean hasPermission(com.smboutique.api.model.Utilisateur user, String permissionName) {
         if (user == null) return false;
-        return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
+        return (user.getPermissions() != null && user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName))) || utilisateurService.hasPermission(user, permissionName);
     }
 
     // Parse a flexible set of datetime formats and preserve client's wall time when an offset is present
@@ -106,7 +109,9 @@ public class VenteController {
 
     @GetMapping
     public List<Vente> getAllVentes() {
-        return venteService.findAll();
+        Utilisateur user = getCurrentUser();
+        if (isSuperAdmin(user)) return venteService.findAll();
+        return venteService.findByBoutiqueId(com.smboutique.api.security.BoutiqueAccess.scope(user, null));
     }
 
     @GetMapping("/{id}")
@@ -136,6 +141,10 @@ public class VenteController {
         // Ensure we record the creating user and boutique for audit and filtering
         if (vente.getUtilisateur() == null && user != null) {
             vente.setUtilisateur(user);
+        }
+        if (!isSuperAdmin(user)) {
+            vente.setUtilisateur(user);
+            vente.setBoutique(user.getBoutique());
         }
         if (vente.getBoutique() == null && user != null && user.getBoutique() != null) {
             vente.setBoutique(user.getBoutique());
@@ -225,6 +234,9 @@ public class VenteController {
             long computedTotal = 0;
             for (VenteLineRequest pl : request.produitsSelectionnes) {
                 com.smboutique.api.model.Stock s = stockRepository.findById(pl.id_stock).orElseThrow(() -> new RuntimeException("Stock introuvable"));
+                if (cc.getBoutique() != null && (s.getBoutique() == null || !cc.getBoutique().getId().equals(s.getBoutique().getId()))) {
+                    return ResponseEntity.status(403).body(java.util.Map.of("error", "Ce stock n'appartient pas à votre boutique"));
+                }
                 LigneCommandeClient lcc = new LigneCommandeClient();
 
                 int quantiteReelle = 0;
@@ -234,11 +246,14 @@ public class VenteController {
                     Integer mul = chosenEmballageCC != null
                             ? chosenEmballageCC.getNombreUnites()
                             : (s.getProduit().getNombreUnitesParConditionnement() == null ? 1 : s.getProduit().getNombreUnitesParConditionnement());
-                    quantiteReelle = pl.quantiteConditionnement * mul;
+                    quantiteReelle = (pl.quantiteConditionnement == null ? 0 : pl.quantiteConditionnement) * mul;
                 } else {
                     quantiteReelle = pl.quantite == null ? 0 : pl.quantite;
                 }
 
+                if (quantiteReelle <= 0) {
+                    return ResponseEntity.badRequest().body(java.util.Map.of("error", "Quantité invalide pour produit " + s.getProduit().getNomProduit()));
+                }
                 if (pl.prix == null || pl.prix < 0) {
                     return ResponseEntity.badRequest().body(java.util.Map.of("error", "Prix invalide pour produit " + s.getProduit().getNomProduit()));
                 }
@@ -291,7 +306,10 @@ public class VenteController {
             CommandeClient saved = commandeClientService.save(cc);
 
             return ResponseEntity.ok(saved);
+        } catch (org.springframework.web.server.ResponseStatusException r) {
+            throw r;
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.status(500).body(ex.getMessage());
         }
     }
@@ -399,6 +417,10 @@ public class VenteController {
                 if (s.getMagasin() != null) {
                     throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Vente depuis un stock magasin interdite. Utilisez le stock boutique ou transférez d'abord les quantités.");
                 }
+                // The stock must belong to the seller's own boutique: the sale credits that boutique's caisse.
+                if (s.getBoutique() == null || !boutiqueId.equals(s.getBoutique().getId())) {
+                    throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Ce stock n'appartient pas à votre boutique");
+                }
 
                 int quantiteReelle = 0;
                 if (pl.venteParConditionnement != null && pl.venteParConditionnement) {
@@ -456,8 +478,15 @@ public class VenteController {
             // Never trust the client-submitted total blindly: it must equal the sum of the lines,
             // otherwise a crafted request could credit the caisse with an amount disconnected from
             // what was actually sold (till-skimming risk, or an accounting mismatch on a UI bug).
+            int remise = request.remise == null ? 0 : request.remise;
+            if (remise < 0 || remise > computedTotal) {
+                return ResponseEntity.badRequest().body(java.util.Map.of("error", "Remise invalide"));
+            }
+            // What the client actually owes, hence what enters the caisse.
+            long netAPayer = computedTotal - remise;
+            // The web app submits the total before remise, the mobile app after remise: accept both.
             long clientTotal = request.total == null ? 0 : request.total;
-            if (computedTotal != clientTotal) {
+            if (clientTotal != computedTotal && clientTotal != netAPayer) {
                 return ResponseEntity.badRequest().body(java.util.Map.of("error",
                         "Le montant total (" + clientTotal + ") ne correspond pas à la somme des lignes vendues (" + computedTotal + ")"));
             }
@@ -482,9 +511,9 @@ public class VenteController {
             }
             v.setDateVente(parsedDateVente);
             v.setNomClient(request.nomClient != null ? request.nomClient : "Clients divers");
-            v.setMontantTotal(request.total == null ? 0 : request.total);
-            v.setRemise(request.remise == null ? 0 : request.remise);
-            v.setNetAPayer(request.total == null ? 0 : request.total - (request.remise == null ? 0 : request.remise));
+            v.setMontantTotal(Math.toIntExact(computedTotal));
+            v.setRemise(remise);
+            v.setNetAPayer(Math.toIntExact(netAPayer));
             v.setMontantRecu(request.montantRecu == null ? 0 : request.montantRecu);
             v.setMonnaieRembourse(request.monnaieRembourse == null ? 0 : request.monnaieRembourse);
             v.setUtilisateur(user);
@@ -573,8 +602,8 @@ public class VenteController {
                 mouvementService.save(mv);
             }
 
-            // update caisse
-            Integer montant = request.total == null ? 0 : request.total;
+            // update caisse with the amount really collected (after remise)
+            Integer montant = v.getNetAPayer();
             Integer balanceBefore = caisse.getMontantTotal() == null ? 0 : caisse.getMontantTotal();
             caisse.setMontantTotal(balanceBefore + montant);
             caisse = caisseService.save(caisse);
@@ -601,12 +630,13 @@ public class VenteController {
             caisseMovementService.save(cm);
 
             // audit-level mouvement
-            mouvementService.log("VENTE", "ESPECE", "Vente en espèces enregistrée", v.getId(), user.getBoutique() != null ? user.getBoutique().getId() : null, null, user.getId(), v.getMontantTotal() != null ? Double.valueOf(v.getMontantTotal()) : null);
+            mouvementService.log("VENTE", "ESPECE", "Vente en espèces enregistrée", v.getId(), user.getBoutique() != null ? user.getBoutique().getId() : null, null, user.getId(), v.montantEncaisse().doubleValue());
 
             return ResponseEntity.ok(v);
         } catch (org.springframework.web.server.ResponseStatusException r) {
             throw r;
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.status(500).body(ex.getMessage());
         }
     }
@@ -621,7 +651,7 @@ public class VenteController {
                 .map(vente -> {
                     vente.setReferenceCaisse(venteDetails.getReferenceCaisse());
                     vente.setDateVente(venteDetails.getDateVente());
-                    vente.setMontantTotal(venteDetails.getMontantTotal());
+                    // Le montant n'est pas modifiable ici : il a déjà été encaissé d'après les lignes vendues.
                     vente.setNomClient(venteDetails.getNomClient());
                     return ResponseEntity.ok(venteService.save(vente));
                 })
@@ -634,12 +664,8 @@ public class VenteController {
         if (!hasPermission(user, "VENTE_SUPPRIMER") && !isSuperAdmin(user)) {
             return ResponseEntity.status(403).build();
         }
-        return venteService.findById(id)
-                .map(vente -> {
-                    venteService.deleteById(id);
-                    return ResponseEntity.ok().<Void>build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+        venteSuppressionService.supprimer(id, user);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/{id}/pdf")

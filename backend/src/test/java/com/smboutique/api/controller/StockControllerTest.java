@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,6 +34,9 @@ public class StockControllerTest {
 
     @Mock
     private UtilisateurService utilisateurService;
+
+    @Mock
+    private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
 
     @InjectMocks
     private StockController stockController;
@@ -67,6 +69,9 @@ public class StockControllerTest {
         Stock s = new Stock();
         Magasin m = new Magasin();
         m.setId(5L);
+        com.smboutique.api.model.Boutique b = new com.smboutique.api.model.Boutique(); b.setId(1L);
+        m.setBoutique(b);
+        u.setBoutique(b);
         s.setMagasin(m);
         s.setQuantiteDisponible(10);
 

@@ -99,6 +99,7 @@ public class ReceptionServiceImpl implements ReceptionService {
         // Get all receptions for this commande and gather their ligne receptions
         List<Reception> receptionsForCommande = receptionRepository.findByCommandeFournisseurId(reception.getCommandeFournisseur().getId());
         List<LigneReception> allLignesReception = receptionsForCommande.stream()
+            .filter(r -> !Boolean.TRUE.equals(r.getAnnule()))
             .flatMap(r -> ligneReceptionRepository.findByReceptionId(r.getId()).stream())
             .collect(Collectors.toList());
 

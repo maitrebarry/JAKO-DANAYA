@@ -11,7 +11,6 @@ import com.smboutique.api.service.StockService;
 import com.smboutique.api.service.InventaireService;
 import com.smboutique.api.service.dto.DashboardOverviewDTO;
 import com.smboutique.api.model.CommandeClient;
-import com.smboutique.api.model.CommandeFournisseur;
 import com.smboutique.api.model.LigneVente;
 import com.smboutique.api.model.Stock;
 import com.smboutique.api.model.Vente;
@@ -114,7 +113,7 @@ public class DashboardServiceImpl implements DashboardService {
         List<LigneVente> ligneVentes = ligneVenteService.findAllForDashboard(boutiqueId);
 
         long salesTotal = commandes.stream().mapToLong(c -> c.getTotal() == null ? 0L : c.getTotal().longValue()).sum()
-                + ventes.stream().mapToLong(v -> v.getMontantTotal() == null ? 0L : v.getMontantTotal().longValue()).sum();
+                + ventes.stream().mapToLong(v -> v.montantEncaisse()).sum();
         dto.setSalesTotal(salesTotal);
 
         // today sales
@@ -126,7 +125,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .sum()
                 + ventes.stream()
                 .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(start) && !v.getDateVente().isAfter(end))
-                .mapToLong(v -> v.getMontantTotal() == null ? 0L : v.getMontantTotal().longValue())
+                .mapToLong(v -> v.montantEncaisse())
                 .sum();
         dto.setSalesToday(salesToday);
 
@@ -221,7 +220,7 @@ public class DashboardServiceImpl implements DashboardService {
                     .filter(v -> v.getDateVente() != null &&
                             !v.getDateVente().isBefore(startOfDay) &&
                             !v.getDateVente().isAfter(endOfDay))
-                    .mapToLong(v -> v.getMontantTotal() == null ? 0L : v.getMontantTotal().longValue())
+                    .mapToLong(v -> v.montantEncaisse())
                     .sum();
 
             sales7d.add(dailySales);
@@ -266,7 +265,7 @@ public class DashboardServiceImpl implements DashboardService {
                 java.util.List<com.smboutique.api.model.Vente> ventes = venteService.findByBoutiqueId(boutiqueId);
                 ventesEspeces = ventes.stream()
                         .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(startOfToday) && !v.getDateVente().isAfter(endOfToday))
-                        .mapToLong(v -> v.getMontantTotal() == null ? 0L : v.getMontantTotal().longValue())
+                        .mapToLong(v -> v.montantEncaisse())
                         .sum();
             }
         } catch (Exception ex) {
@@ -552,7 +551,7 @@ public class DashboardServiceImpl implements DashboardService {
             .mapToLong(c -> c.getTotal() != null ? c.getTotal().longValue() : 0L).sum()
             + ventes.stream()
             .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(startOfDay) && !v.getDateVente().isAfter(endOfDay))
-            .mapToLong(v -> v.getMontantTotal() != null ? v.getMontantTotal().longValue() : 0L).sum();
+            .mapToLong(v -> v.montantEncaisse()).sum();
 
         long dailyCredit = commandes.stream()
             .filter(c -> c.getDateCommande() != null && !c.getDateCommande().isBefore(startOfDay) && !c.getDateCommande().isAfter(endOfDay))
@@ -574,7 +573,7 @@ public class DashboardServiceImpl implements DashboardService {
             .mapToLong(c -> c.getTotal() != null ? c.getTotal().longValue() : 0L).sum()
             + ventes.stream()
             .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(startOfMonth))
-            .mapToLong(v -> v.getMontantTotal() != null ? v.getMontantTotal().longValue() : 0L).sum();
+            .mapToLong(v -> v.montantEncaisse()).sum();
 
         long monthlyCredit = commandes.stream()
             .filter(c -> c.getDateCommande() != null && !c.getDateCommande().isBefore(startOfMonth))
@@ -596,7 +595,7 @@ public class DashboardServiceImpl implements DashboardService {
             .mapToLong(c -> c.getTotal() != null ? c.getTotal().longValue() : 0L).sum()
             + ventes.stream()
             .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(startOfYear))
-            .mapToLong(v -> v.getMontantTotal() != null ? v.getMontantTotal().longValue() : 0L).sum();
+            .mapToLong(v -> v.montantEncaisse()).sum();
 
         long annualCredit = commandes.stream()
             .filter(c -> c.getDateCommande() != null && !c.getDateCommande().isBefore(startOfYear))
@@ -636,7 +635,7 @@ public class DashboardServiceImpl implements DashboardService {
             .mapToLong(c -> c.getTotal() != null ? c.getTotal().longValue() : 0L).sum()
             + ventes.stream()
             .filter(v -> v.getDateVente() != null && !v.getDateVente().isBefore(quarterStartDT))
-            .mapToLong(v -> v.getMontantTotal() != null ? v.getMontantTotal().longValue() : 0L).sum();
+            .mapToLong(v -> v.montantEncaisse()).sum();
 
         // Calculate quarterly profit (simplified - 15% margin)
         long quarterlyProfit = (long)(quarterlyTotal * 0.15);

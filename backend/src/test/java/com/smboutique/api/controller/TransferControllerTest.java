@@ -36,6 +36,15 @@ public class TransferControllerTest {
     @Mock
     private com.smboutique.api.service.TransferModuleService transferModuleService;
 
+    @Mock
+    private com.smboutique.api.repository.StockRepository stockRepository;
+
+    @Mock
+    private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
+
+    @Mock
+    private com.smboutique.api.repository.MagasinRepository magasinRepository;
+
     @InjectMocks
     private TransferController transferController;
 
@@ -46,6 +55,11 @@ public class TransferControllerTest {
         // Setup a simple authenticated user with TRANSFERT_CREER permission so controller permission check passes
         Permission p = new Permission(); p.setName("TRANSFERT_CREER");
         Utilisateur u = new Utilisateur(); u.setEmail("testuser@local"); u.setPermissions(Set.of(p));
+        // The user's boutique (2) owns the magasins used below
+        com.smboutique.api.model.Boutique b = new com.smboutique.api.model.Boutique(); b.setId(2L); u.setBoutique(b);
+        com.smboutique.api.model.Magasin m = new com.smboutique.api.model.Magasin(); m.setBoutique(b);
+        when(magasinRepository.findById(1L)).thenReturn(Optional.of(m));
+        when(magasinRepository.findById(3L)).thenReturn(Optional.of(m));
         when(utilisateurService.findByEmail("testuser@local")).thenReturn(Optional.of(u));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("testuser@local", "na"));
     }
@@ -126,7 +140,7 @@ public class TransferControllerTest {
     public void transfertLocations_boutiqueSource_invokesService() {
         TransferController.LocationTransferRequest req = new TransferController.LocationTransferRequest();
         req.sourceType = "BOUTIQUE";
-        req.sourceId = 10L;
+        req.sourceId = 2L;
         req.destType = "MAGASIN";
         req.destId = 3L;
         TransferController.LocationTransferItem item = new TransferController.LocationTransferItem();
@@ -138,7 +152,7 @@ public class TransferControllerTest {
             Long sourceId = inv.getArgument(1);
             java.util.List<com.smboutique.api.service.TransferModuleService.TransferItem> items = inv.getArgument(4);
             assertEquals("BOUTIQUE", sourceType);
-            assertEquals(10L, sourceId.longValue());
+            assertEquals(2L, sourceId.longValue());
             assertEquals(1, items.size());
             assertEquals(11L, items.get(0).produitId.longValue());
             return null;

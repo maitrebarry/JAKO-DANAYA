@@ -18,6 +18,9 @@ public class PaiementController {
     private PaiementService paiementService;
 
     @Autowired
+    private com.smboutique.api.repository.PaiementRepository paiementRepository;
+
+    @Autowired
     private com.smboutique.api.service.PdfService pdfService;
 
     @Autowired
@@ -43,7 +46,21 @@ public class PaiementController {
 
     @GetMapping
     public List<Paiement> getAllPaiements() {
-        return paiementService.findAll();
+        com.smboutique.api.model.Utilisateur user = currentUser();
+        if (com.smboutique.api.security.BoutiqueAccess.isSuperAdmin(user)) return paiementService.findAll();
+        return paiementRepository.findByBoutiqueId(com.smboutique.api.security.BoutiqueAccess.scope(user, null));
+    }
+
+    private com.smboutique.api.model.Utilisateur currentUser() {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return auth == null || auth.getName() == null ? null : utilisateurService.findByEmail(auth.getName()).orElse(null);
+    }
+
+    private void exigerPermission(String permission) {
+        com.smboutique.api.model.Utilisateur user = currentUser();
+        if (!com.smboutique.api.security.BoutiqueAccess.isSuperAdmin(user) && !utilisateurService.hasPermission(user, permission)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Permission requise : " + permission);
+        }
     }
 
     @GetMapping("/{id}")
@@ -81,17 +98,20 @@ public class PaiementController {
 
     @PostMapping
     public Paiement createPaiement(@RequestBody Paiement paiement) {
-        return paiementService.save(paiement);
+        // Un paiement créé ici ne mettrait pas à jour le montant payé de la commande.
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Enregistrez le paiement depuis la commande : /api/commandes-fournisseurs/{id}/paiement");
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<Paiement> updatePaiement(@PathVariable Long id, @RequestBody Paiement paiementDetails) {
+        exigerPermission("PAIEMENT_MODIFIER");
         return paiementService.findById(id)
                 .map(paiement -> {
-                    paiement.setMontantPaye(paiementDetails.getMontantPaye());
+                    if (paiementDetails.getMontantPaye() != null && !paiementDetails.getMontantPaye().equals(paiement.getMontantPaye())) {
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Le montant ne peut pas être modifié : annulez ce paiement puis enregistrez-en un nouveau");
+                    }
                     paiement.setDatePaie(paiementDetails.getDatePaie());
                     paiement.setReference(paiementDetails.getReference());
-                    paiement.setCommandeFournisseur(paiementDetails.getCommandeFournisseur());
                     return ResponseEntity.ok(paiementService.save(paiement));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -99,8 +119,12 @@ public class PaiementController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletePaiement(@PathVariable Long id) {
+        exigerPermission("PAIEMENT_SUPPRESSION");
         return paiementService.findById(id)
                 .map(paiement -> {
+                    if (!Boolean.TRUE.equals(paiement.getAnnule())) {
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Annulez d'abord le paiement : le montant payé de la commande doit être remis à jour");
+                    }
                     paiementService.deleteById(id);
                     return ResponseEntity.ok().<Void>build();
                 })
@@ -117,10 +141,10 @@ public class PaiementController {
         }
         com.smboutique.api.model.Utilisateur user = utilisateurService.findByEmail(authentication.getName()).orElse(null);
         if (user == null) return ResponseEntity.status(403).build();
-        boolean hasPerm = user.getPermissions().stream().anyMatch(p -> p.getName().equals("PAIEMENT_SUPPRESSION") || p.getName().equals("PAIEMENT_ANNULATION"));
+        boolean hasPerm = com.smboutique.api.security.BoutiqueAccess.isSuperAdmin(user) || utilisateurService.hasPermission(user, "PAIEMENT_SUPPRESSION") || utilisateurService.hasPermission(user, "PAIEMENT_ANNULATION");
         if (!hasPerm) return ResponseEntity.status(403).build();
 
-        java.util.Optional<Paiement> opt = paiementService.findById(id);
+        java.util.Optional<Paiement> opt = paiementRepository.findByIdForUpdate(id);
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
         Paiement paiement = opt.get();
         if (paiement.getAnnule() != null && paiement.getAnnule()) {
@@ -139,7 +163,8 @@ public class PaiementController {
             try {
                 String refC = paiement.getReferenceCaisse();
                 if (refC != null && !refC.trim().isEmpty()) {
-                    java.util.Optional<com.smboutique.api.model.Caisse> maybeC = caisseRepository.findByReference(refC);
+                    Long caisseBoutiqueId = cmd != null && cmd.getBoutique() != null ? cmd.getBoutique().getId() : null;
+                    java.util.Optional<com.smboutique.api.model.Caisse> maybeC = caisseRepository.findFirstByReferenceAndBoutiqueIdOrderByIdDesc(refC, caisseBoutiqueId);
                     java.util.Optional<com.smboutique.api.model.Caisse> locked = maybeC.flatMap(c -> c.getId() != null ? caisseRepository.findByIdForUpdate(c.getId()) : java.util.Optional.empty());
                     if (locked.isPresent()) {
                         com.smboutique.api.model.Caisse caisse = locked.get();
@@ -194,6 +219,7 @@ public class PaiementController {
             paiementService.save(paiement);
             return ResponseEntity.ok(java.util.Map.of("id", paiement.getId(), "annule", true));
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.status(500).body(java.util.Map.of("error", "Internal server error"));
         }
     }

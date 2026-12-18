@@ -11,7 +11,6 @@ import com.smboutique.api.dto.StockDTO;
 import com.smboutique.api.service.UtilisateurService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,7 +59,7 @@ public class StockController {
 
     private boolean hasPermission(Utilisateur user, String permissionName) {
         if (user == null) return false;
-        return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
+        return (user.getPermissions() != null && user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName))) || utilisateurService.hasPermission(user, permissionName);
     }
 
     private StockDTO convertToDTO(Stock stock, java.util.Map<Long, java.util.List<com.smboutique.api.model.ProduitEmballage>> embsByProduitId) {
@@ -187,6 +186,9 @@ public class StockController {
         if (stock.getMagasin() != null && stock.getMagasin().getId() != null) {
             Magasin magasin = magasinRepository.findById(stock.getMagasin().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Magasin non trouvé"));
+            if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, magasin)) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Ce magasin n'appartient pas à votre boutique");
+            }
             // Business rule: cannot create a magasin stock with an initial quantity > 0
             if (stock.getQuantiteDisponible() != null && stock.getQuantiteDisponible() > 0) {
                 throw new IllegalArgumentException("Impossible de créer un stock magasin avec une quantité initiale. Utilisez l'assignation (quantite=0) ou effectuez une réception.");
@@ -228,6 +230,7 @@ public class StockController {
 
         Magasin magasin = magasinRepository.findById(req.magasinId).orElse(null);
         if (magasin == null) return ResponseEntity.status(404).body("Magasin non trouvé");
+        if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, magasin)) return ResponseEntity.status(403).body("Ce magasin n'appartient pas à votre boutique");
 
         // Check existing stock
         if (stockService.getStockByProduitAndMagasin(req.produitId, req.magasinId).isPresent()) {
@@ -272,6 +275,9 @@ public class StockController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteStock(@PathVariable Long id) {
+        if (!hasPermission(getCurrentUser(), "INVENTAIRE_SUPPRIMER")) {
+            return ResponseEntity.status(403).build();
+        }
         Optional<Stock> stockOpt = stockService.getStockById(id);
 
         return stockOpt

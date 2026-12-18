@@ -35,6 +35,8 @@ public class Utilisateur {
     private String pseudo;
 
     @Column(name = "mot_de_passe_utilisateur")
+    // Accepté en entrée (création, modification) mais jamais renvoyé par l'API.
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String motDePasse;
 
     private String adresse;
@@ -52,9 +54,11 @@ public class Utilisateur {
     private String statut;
 
     @Column(name = "reset_token")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String resetToken;
 
     @Column(name = "reset_token_expire")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private LocalDateTime resetTokenExpire;
 
     @ManyToOne(fetch = FetchType.LAZY)

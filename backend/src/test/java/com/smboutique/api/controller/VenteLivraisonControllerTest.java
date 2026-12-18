@@ -113,6 +113,7 @@ public class VenteLivraisonControllerTest {
 
         vente = new Vente();
         vente.setNomClient("Client A");
+        vente.setBoutique(boutique);
         vente = venteRepository.save(vente);
 
         ligneVente = new LigneVente();

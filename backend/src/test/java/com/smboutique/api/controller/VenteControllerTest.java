@@ -4,7 +4,6 @@ import com.smboutique.api.model.Magasin;
 import com.smboutique.api.model.Stock;
 import com.smboutique.api.model.Utilisateur;
 import com.smboutique.api.repository.StockRepository;
-import com.smboutique.api.service.CaisseService;
 import com.smboutique.api.service.UtilisateurService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

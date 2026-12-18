@@ -10,4 +10,6 @@ public interface MouvementRepository extends JpaRepository<Mouvement, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select m from Mouvement m where m.id = :id")
     java.util.Optional<Mouvement> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
+    java.util.List<Mouvement> findByLigneVenteId(Long ligneVenteId);
 }

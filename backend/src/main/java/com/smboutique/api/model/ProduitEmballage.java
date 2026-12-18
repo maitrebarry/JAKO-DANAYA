@@ -10,7 +10,9 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name = "produit_emballage")
+@Table(name = "produit_emballage", indexes = {
+        @Index(name = "idx_produit_emballage_id_produit", columnList = "id_produit")
+})
 @EntityListeners(AuditingEntityListener.class)
 public class ProduitEmballage {
     @Id

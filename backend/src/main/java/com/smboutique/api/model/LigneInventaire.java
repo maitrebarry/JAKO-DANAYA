@@ -5,7 +5,10 @@ import lombok.Data;
 
 @Entity
 @Data
-@Table(name = "ligne_inventaire")
+@Table(name = "ligne_inventaire", indexes = {
+        @Index(name = "idx_ligne_inventaire_id_produit", columnList = "id_produit"),
+        @Index(name = "idx_ligne_inventaire_id_inventaire", columnList = "id_inventaire")
+})
 public class LigneInventaire {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -18,7 +18,7 @@ public class AuditController {
     private AuditService auditService;
 
     @GetMapping("/phones")
-    @PreAuthorize("hasAnyRole('SUPERADMIN','ADMINISTRATEUR')")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<Map<String,String>> auditPhones() {
         return ResponseEntity.ok(auditService.auditPhoneNormalization());
     }

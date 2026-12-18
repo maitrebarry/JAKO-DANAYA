@@ -57,8 +57,8 @@ public class MagasinController {
     private boolean hasPermission(Utilisateur user, String permissionName) {
         if (user == null) return false;
         java.util.Set<com.smboutique.api.model.Permission> perms = user.getPermissions();
-        if (perms == null) return false;
-        return perms.stream().anyMatch(p -> permissionName.equals(p.getName()));
+        if (perms == null) return utilisateurService.hasPermission(user, permissionName);
+        return perms.stream().anyMatch(p -> permissionName.equals(p.getName())) || utilisateurService.hasPermission(user, permissionName);
     }
 
     @GetMapping

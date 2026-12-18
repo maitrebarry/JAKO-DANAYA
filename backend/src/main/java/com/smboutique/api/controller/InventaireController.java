@@ -5,7 +5,6 @@ import com.smboutique.api.service.InventaireService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/inventaires")
@@ -32,6 +31,9 @@ public class InventaireController {
 
     @Autowired
     private com.smboutique.api.repository.MagasinRepository magasinRepository;
+
+    @Autowired
+    private com.smboutique.api.repository.InventaireRepository inventaireRepository;
 
     private com.smboutique.api.model.Utilisateur getCurrentUser() {
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -100,6 +102,9 @@ public class InventaireController {
         if (inventaire.getBoutique() == null || inventaire.getBoutique().getId() == null) {
             return ResponseEntity.badRequest().body(java.util.Map.of("error", "id_boutique requis"));
         }
+        if (!com.smboutique.api.security.BoutiqueAccess.canAccess(user, inventaire.getBoutique().getId())) {
+            return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé: non autorisé pour cette boutique"));
+        }
 
         // If a magasin scope is requested, verify it actually belongs to this boutique.
         if (inventaire.getMagasin() != null && inventaire.getMagasin().getId() != null) {
@@ -144,7 +149,8 @@ public class InventaireController {
             return ResponseEntity.status(403).build();
         }
 
-        return inventaireService.findById(id)
+        // Verrou : deux personnes qui comptent le même produit en même temps voient leurs quantités additionnées.
+        return inventaireRepository.findByIdForUpdate(id)
                 .map(inv -> {
                     if (inv.getRegulariser() != null && inv.getRegulariser()) {
                         return ResponseEntity.status(409).body(java.util.Map.of("code", "INVENTAIRE_REGULARISE", "message", "Inventaire déjà régularisé"));
@@ -293,6 +299,10 @@ public class InventaireController {
         }
         return inventaireService.findById(id)
                 .map(inventaire -> {
+                    if (Boolean.TRUE.equals(inventaire.getRegulariser())) {
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,
+                                "Un inventaire régularisé a déjà modifié le stock : il ne peut pas être supprimé");
+                    }
                     inventaireService.deleteById(id);
                     return ResponseEntity.ok().<Void>build();
                 })

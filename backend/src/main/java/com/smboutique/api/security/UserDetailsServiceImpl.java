@@ -39,7 +39,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
                 authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getName()));
                 if (role.getPermissions() != null) {
                     for (Permission permission : role.getPermissions()) {
-                        authorities.add(new SimpleGrantedAuthority(permission.getName()));
+                        ajouterPermission(authorities, permission);
                     }
                 }
             }
@@ -53,7 +53,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         // Ajouter les permissions directes de l'utilisateur
         if (utilisateur.getPermissions() != null) {
             for (Permission permission : utilisateur.getPermissions()) {
-                authorities.add(new SimpleGrantedAuthority(permission.getName()));
+                ajouterPermission(authorities, permission);
             }
         }
 
@@ -67,5 +67,13 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             utilisateur.getMotDePasse(),
             authorities,
             enabled);
+    }
+
+    /** Une permission nommée "ROLE_..." donnerait un rôle (ROLE_SUPERADMIN compris) : elle est ignorée. */
+    private static void ajouterPermission(Set<GrantedAuthority> authorities, Permission permission) {
+        String name = permission.getName();
+        if (name != null && !name.trim().toUpperCase().startsWith("ROLE_")) {
+            authorities.add(new SimpleGrantedAuthority(name));
+        }
     }
 }

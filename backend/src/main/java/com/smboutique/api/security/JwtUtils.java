@@ -23,6 +23,14 @@ public class JwtUtils {
     @Value("${app.jwt.expiration:86400000}") // 24 hours
     private int jwtExpirationMs;
 
+    @jakarta.annotation.PostConstruct
+    void verifierSecret() {
+        if (jwtSecret != null && jwtSecret.startsWith("votreSecret")) {
+            logger.error("SÉCURITÉ : la clé de signature des connexions est la valeur par défaut, visible dans le code source."
+                    + " Définissez la variable d'environnement JWT_SECRET avec une longue valeur aléatoire.");
+        }
+    }
+
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes());
     }

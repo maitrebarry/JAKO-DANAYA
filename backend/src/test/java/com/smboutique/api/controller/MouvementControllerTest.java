@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -146,6 +145,19 @@ public class MouvementControllerTest {
         user1.setPermissions(new java.util.HashSet<>(java.util.Set.of(p)));
         user1 = utilisateurRepository.save(user1);
 
+        // Autre boutique : même un auditeur n'y a pas accès
+        String autre = mockMvc.perform(get("/api/mouvements/search?userId=" + user2.getId() + "&page=1&size=2").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(user1.getEmail())))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(((Number) objectMapper.readValue(autre, java.util.Map.class).get("total")).intValue()).isZero();
+
+        // Collègue de la même boutique
+        for (Mouvement m : mouvementRepository.findAll()) {
+            if (m.getUtilisateur() != null && m.getUtilisateur().getId().equals(user2.getId())) {
+                m.setBoutique(user1.getBoutique());
+                mouvementRepository.save(m);
+            }
+        }
+
         String resp = mockMvc.perform(get("/api/mouvements/search?userId=" + user2.getId() + "&page=1&size=2").with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(user1.getEmail())))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -218,24 +230,9 @@ public class MouvementControllerTest {
         user2.setBoutique(user1.getBoutique());
         user2 = utilisateurRepository.save(user2);
 
-        // create mouvements for user2: +1000 and -200
-        Mouvement en = new Mouvement();
-        en.setDateMouvement(LocalDateTime.now());
-        en.setTypeMouvement("CAISSE");
-        en.setSousType("ENTREE");
-        en.setMontant(1000);
-        en.setUtilisateur(user2);
-        en.setBoutique(user1.getBoutique());
-        mouvementRepository.save(en);
-
-        Mouvement out = new Mouvement();
-        out.setDateMouvement(LocalDateTime.now());
-        out.setTypeMouvement("CAISSE");
-        out.setSousType("SORTIE");
-        out.setMontant(-200);
-        out.setUtilisateur(user2);
-        out.setBoutique(user1.getBoutique());
-        mouvementRepository.save(out);
+        // journal de caisse de user2 : +1000 et -200 (l'ouverture de caisse ne compte pas)
+        mouvementCaisse(com.smboutique.api.model.CaisseMovement.MovementType.CREDIT, 0, 1000);
+        mouvementCaisse(com.smboutique.api.model.CaisseMovement.MovementType.REVERSAL, 1000, 800);
 
         String resp = mockMvc.perform(get("/api/mouvements/reports/caisse/summary?period=day&userId=" + user2.getId()).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(user1.getEmail())))
                 .andExpect(status().isOk())
@@ -279,6 +276,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(10);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
 
@@ -337,6 +335,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(2);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
 
@@ -370,6 +369,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(10);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
         // grant create and delete permissions
@@ -436,6 +436,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(10);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
         // grant create and modify permissions
@@ -574,6 +575,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(8);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
         com.smboutique.api.model.Permission p = permissionRepository.findByName("UTILISA_PERTE_CREER").orElseGet(() -> {
@@ -621,6 +623,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(20);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
         com.smboutique.api.model.Permission pCreate = permissionRepository.findByName("UTILISA_PERTE_CREER").orElseGet(() -> { com.smboutique.api.model.Permission perm = new com.smboutique.api.model.Permission(); perm.setName("UTILISA_PERTE_CREER"); perm.setDescription("create utilisation/perte"); return permissionRepository.save(perm); });
@@ -677,6 +680,7 @@ public class MouvementControllerTest {
         stock.setProduit(produit);
         stock.setBoutique(user1.getBoutique());
         stock.setQuantiteDisponible(30);
+        stock.setCostAverage(new java.math.BigDecimal("100"));
         stock = stockRepository.save(stock);
 
         com.smboutique.api.model.Permission pCreate = permissionRepository.findByName("UTILISA_PERTE_CREER").orElseGet(() -> { com.smboutique.api.model.Permission perm = new com.smboutique.api.model.Permission(); perm.setName("UTILISA_PERTE_CREER"); perm.setDescription("create utilisation/perte"); return permissionRepository.save(perm); });
@@ -710,5 +714,19 @@ public class MouvementControllerTest {
         // stock should be restored to 30
         com.smboutique.api.model.Stock afterDel = stockRepository.findById(stock.getId()).orElse(null);
         assertThat(afterDel.getQuantiteDisponible()).isEqualTo(30);
+    }
+
+    @Autowired
+    private com.smboutique.api.repository.CaisseMovementRepository caisseMovementRepository;
+
+    private void mouvementCaisse(com.smboutique.api.model.CaisseMovement.MovementType type, int avant, int apres) {
+        com.smboutique.api.model.CaisseMovement mv = new com.smboutique.api.model.CaisseMovement();
+        mv.setType(type);
+        mv.setMontant(Math.abs(apres - avant));
+        mv.setBalanceBefore(avant);
+        mv.setBalanceAfter(apres);
+        mv.setUserId(user2.getId());
+        mv.setBoutiqueId(user1.getBoutique().getId());
+        caisseMovementRepository.saveAndFlush(mv);
     }
 }

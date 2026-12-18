@@ -65,6 +65,6 @@ public class ReceptionPdfTest {
         String out = assertDoesNotThrow(() -> te.process("reception_pdf", ctx));
         assertTrue(out.contains("SHOPX"));
         assertTrue(out.contains("7654321"));
-        assertTrue(out.contains("Produit") || out.contains("CMD-10"));
+        assertTrue(out.contains("R-2"));
     }
 }

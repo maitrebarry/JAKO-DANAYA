@@ -53,12 +53,11 @@ public class MouvementController {
         } catch (RuntimeException ex) {
             return ResponseEntity.status(401).build();
         }
-        boolean isAuditor = isSuperAdmin(currentUser) || utilisateurService.hasPermission(currentUser, "MOUVEMENT_AUDIT");
-        if (isAuditor) {
+        if (isSuperAdmin(currentUser)) {
             java.util.List<Mouvement> mouvements = mouvementService.findAll();
             return ResponseEntity.ok(enrichMouvementsWithCurrency(mouvements));
         } else {
-            Long boutiqueId = currentUser.getBoutique() != null ? currentUser.getBoutique().getId() : null;
+            Long boutiqueId = com.smboutique.api.security.BoutiqueAccess.scope(currentUser, null);
             java.util.List<Mouvement> res = mouvementService.search(null, null, null, boutiqueId, null, null, null, null);
             return ResponseEntity.ok(enrichMouvementsWithCurrency(res));
         }
@@ -128,6 +127,9 @@ public class MouvementController {
                 from = java.time.LocalDateTime.now().minusDays(30);
             }
         }
+
+        // Auditeur compris : hors superadmin, la recherche reste limitée à sa boutique
+        boutiqueId = com.smboutique.api.security.BoutiqueAccess.scope(currentUser, boutiqueId);
 
         // If pagination requested, return paginated result
         if (page != null) {
@@ -248,6 +250,8 @@ public class MouvementController {
             boutiqueId = currentUser.getBoutique().getId();
         }
 
+        boutiqueId = com.smboutique.api.security.BoutiqueAccess.scope(currentUser, boutiqueId);
+
         List<Mouvement> result = mouvementService.search(userId, type, sousType, boutiqueId, magasinId, referenceId, from, to);
 
         // stream CSV
@@ -338,7 +342,7 @@ public class MouvementController {
         if (page != null) {
             int p = page == null ? 1 : page;
             int s = (size == null || size <= 0) ? 25 : size;
-            com.smboutique.api.service.MouvementSearchResult res = mouvementService.searchPage(null, type, null, currentUser.getBoutique() != null ? currentUser.getBoutique().getId() : null, magasinId, null, from, to, p, s);
+            com.smboutique.api.service.MouvementSearchResult res = mouvementService.searchPage(null, type, null, com.smboutique.api.security.BoutiqueAccess.scope(currentUser, com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(currentUser)), magasinId, null, from, to, p, s);
             java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
             java.util.List<java.util.Map<String,Object>> items = new java.util.ArrayList<>();
             for (com.smboutique.api.model.Mouvement m : res.getItems()) {
@@ -365,7 +369,7 @@ public class MouvementController {
             return ResponseEntity.ok(java.util.Map.of("total", res.getTotal(), "items", items));
         }
 
-        java.util.List<com.smboutique.api.model.Mouvement> result = mouvementService.search(null, type, null, currentUser.getBoutique() != null ? currentUser.getBoutique().getId() : null, magasinId, null, from, to);
+        java.util.List<com.smboutique.api.model.Mouvement> result = mouvementService.search(null, type, null, com.smboutique.api.security.BoutiqueAccess.scope(currentUser, com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(currentUser)), magasinId, null, from, to);
         java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
         java.util.List<java.util.Map<String,Object>> out = new java.util.ArrayList<>();
         for (com.smboutique.api.model.Mouvement m : result) {
@@ -415,7 +419,7 @@ public class MouvementController {
             return;
         }
 
-        List<Mouvement> result = mouvementService.search(null, "UTILISATION", null, currentUser.getBoutique() != null ? currentUser.getBoutique().getId() : null, magasinId, null, from, to);
+        List<Mouvement> result = mouvementService.search(null, "UTILISATION", null, com.smboutique.api.security.BoutiqueAccess.scope(currentUser, com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(currentUser)), magasinId, null, from, to);
 
         response.setContentType("text/csv; charset=utf-8");
         String filename = "utilisations_" + java.time.LocalDateTime.now().toString().replace(':','-') + ".csv";
@@ -465,7 +469,7 @@ public class MouvementController {
             // Check if the target user exists and is in the same boutique
             com.smboutique.api.model.Utilisateur worker = utilisateurService.findById(userId).orElse(null);
             if (worker == null) return ResponseEntity.status(404).body(java.util.Map.of("error", "Utilisateur introuvable"));
-            if (worker.getBoutique() == null || currentUser.getBoutique() == null || !worker.getBoutique().getId().equals(currentUser.getBoutique().getId())) {
+            if (!isSuperAdmin(currentUser)) if (worker.getBoutique() == null || currentUser.getBoutique() == null || !worker.getBoutique().getId().equals(currentUser.getBoutique().getId())) {
                 return ResponseEntity.status(403).body(java.util.Map.of("error", "Utilisateur hors de votre boutique"));
             }
             // For caisse summary, allow all users in the same boutique to view summaries of other users
@@ -481,7 +485,8 @@ public class MouvementController {
             }
             if (toStr != null && !toStr.isEmpty()) {
                 java.time.LocalDate toDate = java.time.LocalDate.parse(toStr);
-                to = toDate.atStartOfDay();
+                // jour de fin inclus en entier
+                to = toDate.atTime(java.time.LocalTime.MAX);
             }
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(java.util.Map.of("error", "Invalid date format. Use ISO date (YYYY-MM-DD)."));
@@ -491,6 +496,8 @@ public class MouvementController {
         if (boutiqueId == null && "PROPRIETAIRE".equalsIgnoreCase(currentUser.getTypeUtilisateur()) && currentUser.getBoutique() != null) {
             boutiqueId = currentUser.getBoutique().getId();
         }
+
+        boutiqueId = com.smboutique.api.security.BoutiqueAccess.scope(currentUser, boutiqueId);
 
         try {
             com.smboutique.api.service.dto.CaisseSummaryResult res = mouvementService.summarizeCaisse(period, userId, boutiqueId, magasinId, from, to);
@@ -507,6 +514,10 @@ public class MouvementController {
         com.smboutique.api.model.Utilisateur user = getCurrentUser();
         if (!isSuperAdmin(user) && !utilisateurService.hasPermission(user, "INVENTAIRE_CREER")) {
             return ResponseEntity.status(403).build();
+        }
+        if (!isSuperAdmin(user)) {
+            mouvement.setBoutique(user.getBoutique());
+            mouvement.setUtilisateur(user);
         }
         return ResponseEntity.ok(mouvementService.save(mouvement));
     }

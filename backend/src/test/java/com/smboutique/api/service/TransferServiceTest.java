@@ -46,8 +46,8 @@ public class TransferServiceTest {
         Stock src = new Stock(); src.setId(100L); src.setMagasin(m); src.setProduit(p); src.setQuantiteDisponible(5);
         Stock dst = new Stock(); dst.setId(101L); dst.setMagasin(null); dst.setProduit(p); dst.setQuantiteDisponible(1);
 
-        when(stockRepository.findById(100L)).thenReturn(Optional.of(src));
-        when(stockRepository.findById(101L)).thenReturn(Optional.of(dst));
+        when(stockRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(src));
+        when(stockRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(dst));
 
         transferService.transfer(100L, 101L, 3);
 
@@ -66,8 +66,8 @@ public class TransferServiceTest {
         Stock src = new Stock(); src.setId(100L); src.setMagasin(m); src.setProduit(p); src.setQuantiteDisponible(2);
         Stock dst = new Stock(); dst.setId(101L); dst.setMagasin(null); dst.setProduit(p); dst.setQuantiteDisponible(0);
 
-        when(stockRepository.findById(100L)).thenReturn(Optional.of(src));
-        when(stockRepository.findById(101L)).thenReturn(Optional.of(dst));
+        when(stockRepository.findByIdForUpdate(100L)).thenReturn(Optional.of(src));
+        when(stockRepository.findByIdForUpdate(101L)).thenReturn(Optional.of(dst));
 
         assertThrows(IllegalArgumentException.class, () -> transferService.transfer(100L, 101L, 3));
     }

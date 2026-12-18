@@ -92,6 +92,20 @@ public class ReceptionController {
     @Autowired
     private com.smboutique.api.service.InventaireService inventaireService;
 
+    @Autowired
+    private com.smboutique.api.repository.CommandeFournisseurRepository commandeFournisseurRepository;
+
+    @Autowired
+    private com.smboutique.api.repository.ReceptionRepository receptionRepository;
+
+    @Autowired
+    private com.smboutique.api.repository.LigneReceptionRepository ligneReceptionRepository;
+
+    private ResponseEntity<Object> refus(int status, String message) {
+        com.smboutique.api.util.TxUtils.annulerTransaction();
+        return ResponseEntity.status(status).body(Map.of("error", message));
+    }
+
     private Utilisateur getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getName() == null) {
@@ -124,10 +138,18 @@ public class ReceptionController {
                 || utilisateurService.hasPermission(user, "RECEPTION_MODIFIER");
     }
 
+    /** RECEPTION_LECTURE n'est pas créée par défaut : qui peut enregistrer ou annuler une réception peut aussi la consulter. */
+    private boolean canReadReceptions(Utilisateur user) {
+        return isSuperAdmin(user) || canWriteReceptions(user)
+                || hasPermission(user, "RECEPTION_LECTURE")
+                || hasPermission(user, "RECEPTION_ANNULATION")
+                || hasPermission(user, "RECEPTION_SUPPRESSION");
+    }
+
     @GetMapping
     public List<Reception> getAllReceptions() {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE") && !canWriteReceptions(user)) {
+        if (!canReadReceptions(user)) {
             return List.of(); // Return empty list if no permission (writers can also read)
         }
         if (isSuperAdmin(user)) {
@@ -140,7 +162,7 @@ public class ReceptionController {
     @GetMapping("/status")
     public ResponseEntity<Object> getReceptionsStatus() {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE")) {
+        if (!canReadReceptions(user)) {
             return ResponseEntity.status(403).build();
         }
         try {
@@ -160,7 +182,7 @@ public class ReceptionController {
     @GetMapping("/unfinished")
     public List<ReceptionListDTO> getUnfinishedReceptions() {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE") && !canWriteReceptions(user)) {
+        if (!canReadReceptions(user)) {
             return List.of(); // Return empty list if no permission (writers can also read)
         }
         if (isSuperAdmin(user)) {
@@ -173,7 +195,7 @@ public class ReceptionController {
     @GetMapping("/finished")
     public List<ReceptionListDTO> getFinishedReceptions() {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE") && !canWriteReceptions(user)) {
+        if (!canReadReceptions(user)) {
             return List.of(); // Return empty list if no permission (writers can also read)
         }
         if (isSuperAdmin(user)) {
@@ -186,7 +208,7 @@ public class ReceptionController {
     @GetMapping("/{id}")
     public ResponseEntity<Reception> getReceptionById(@PathVariable Long id) {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE") && !hasPermission(user, "RECEPTION_ECRITURE")) {
+        if (!canReadReceptions(user)) {
             return ResponseEntity.status(403).build(); // Forbidden (writers can also view)
         }
 
@@ -261,11 +283,17 @@ public class ReceptionController {
     @PostMapping
     public Reception createReception(@RequestBody Reception reception) {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_ECRITURE")) {
+        if (!canWriteReceptions(user)) {
             throw new RuntimeException("Permission insuffisante pour créer une réception");
         }
         // Assigner automatiquement la boutique de l'utilisateur connecté
         reception.setBoutique(user.getBoutique());
+        if (reception.getCommandeFournisseur() != null && reception.getCommandeFournisseur().getId() != null) {
+            CommandeFournisseur cible = commandeFournisseurService.findById(reception.getCommandeFournisseur().getId()).orElse(null);
+            if (cible != null && !com.smboutique.api.security.BoutiqueAccess.canAccess(user, cible.getBoutique())) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Cette commande appartient à une autre boutique");
+            }
+        }
 
         // Block receptions when an active inventory exists for this boutique
         if (reception.getBoutique() != null && inventaireService.existsActiveInventoryForBoutique(reception.getBoutique().getId())) {
@@ -301,7 +329,6 @@ public class ReceptionController {
 
         reception.setReference(receptionDetails.getReference());
         reception.setDateReception(receptionDetails.getDateReception());
-        reception.setCommandeFournisseur(receptionDetails.getCommandeFournisseur());
         Reception updated = receptionService.save(reception);
         try { mouvementService.log("RECEPTION", "MODIFICATION", "Réception modifiée", updated.getId(), updated.getBoutique() != null ? updated.getBoutique().getId() : null, null, user != null ? user.getId() : null, null); } catch (Exception e) {}
         return ResponseEntity.ok(updated);
@@ -326,6 +353,11 @@ public class ReceptionController {
             return ResponseEntity.status(403).build(); // Forbidden
         }
 
+        // Supprimer une réception active laisserait en stock des quantités que plus rien ne justifie.
+        if (!Boolean.TRUE.equals(reception.getAnnule()) && !ligneReceptionService.findByReceptionId(id).isEmpty()) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Annulez d'abord la réception avant de la supprimer");
+        }
+
         receptionService.deleteById(id);
         try { mouvementService.log("RECEPTION", "SUPPRESSION", "Réception supprimée", id, reception.getBoutique() != null ? reception.getBoutique().getId() : null, null, user != null ? user.getId() : null, null); } catch (Exception e) {}
         return ResponseEntity.ok().build();
@@ -334,7 +366,7 @@ public class ReceptionController {
     @GetMapping("/{id}/detail")
     public ResponseEntity<ReceptionDTO> getReceptionDetail(@PathVariable Long id) {
         Utilisateur user = getCurrentUser();
-        if (!hasPermission(user, "RECEPTION_LECTURE") && !hasPermission(user, "RECEPTION_ECRITURE")) {
+        if (!canReadReceptions(user)) {
             return ResponseEntity.status(403).build(); // Forbidden (writers can also view)
         }
 
@@ -409,6 +441,7 @@ public class ReceptionController {
                 if (allRecsForCommande != null) {
                     for (com.smboutique.api.model.Reception r : allRecsForCommande) {
                         if (r.getDateReception() == null || reception.getDateReception() == null) continue;
+                        if (Boolean.TRUE.equals(r.getAnnule()) && !r.getId().equals(reception.getId())) continue;
                         boolean beforeOrEqual = r.getDateReception().isBefore(reception.getDateReception()) || r.getDateReception().isEqual(reception.getDateReception());
                         if (!beforeOrEqual) continue;
                         java.util.List<com.smboutique.api.model.LigneReception> lrs = ligneReceptionService.findByReceptionId(r.getId());
@@ -462,9 +495,17 @@ public class ReceptionController {
             return ResponseEntity.status(403).build();
         }
 
-        Optional<Reception> receptionOpt = receptionService.findById(id);
+        Optional<Reception> receptionOpt = receptionRepository.findByIdForUpdate(id);
         if (receptionOpt.isEmpty()) return ResponseEntity.notFound().build();
         Reception reception = receptionOpt.get();
+        Long receptionBoutiqueId = reception.getBoutique() != null ? reception.getBoutique().getId() : null;
+        if (!com.smboutique.api.security.BoutiqueAccess.canAccess(user, receptionBoutiqueId)) {
+            return ResponseEntity.status(403).build();
+        }
+        if (receptionBoutiqueId != null && inventaireService.existsActiveInventoryForBoutique(receptionBoutiqueId)) {
+            return refus(409, "Opération bloquée : inventaire actif pour cette boutique");
+        }
+        commandeFournisseurRepository.findByIdForUpdate(reception.getCommandeFournisseur().getId());
         if (reception.getAnnule() != null && reception.getAnnule()) {
             return ResponseEntity.badRequest().body(java.util.Map.of("error", "Reception already cancelled"));
         }
@@ -494,34 +535,42 @@ public class ReceptionController {
         try {
             for (LigneReception lr : lignes) {
                 if (lr.getProduit() == null) continue;
-                // Restore stock values from snapshot where possible
                 Long prodId = lr.getProduit().getId();
-                // Find stock for product
-                Stock stock = null;
-                try {
-                    java.util.List<Stock> stocks = stockService.getStocksByProduit(prodId);
-                    stock = (stocks != null && !stocks.isEmpty()) ? stocks.get(0) : null;
-                } catch (Exception ex) {
-                    stock = null;
-                }
-                if (stock != null) {
-                    if (stock.getId() != null) {
-                        stock = stockRepository.findByIdForUpdate(stock.getId()).orElse(stock);
-                    }
-                    if (lr.getBeforeStockQuantite() != null) stock.setQuantiteDisponible(lr.getBeforeStockQuantite());
-                    if (lr.getBeforeStockCostAverage() != null) stock.setCostAverage(lr.getBeforeStockCostAverage());
-                    if (lr.getBeforeProduitPrixAchat() != null && stock.getProduit() != null) stock.getProduit().setPrixAchat(lr.getBeforeProduitPrixAchat());
-                    stockService.saveStock(stock);
-                }
+                int recu = lr.getQuantiteRecu() != null ? lr.getQuantiteRecu() : 0;
 
-                // Decrement ligneCommande.quantiteLivre accordingly (if the product exists on the commande)
-                LigneCommande lc = ligneCommandeRepository.findByCommandeFournisseurId(reception.getCommandeFournisseur().getId())
-                        .stream().filter(x -> x.getStock() != null && x.getStock().getProduit() != null && x.getStock().getProduit().getId().equals(prodId)).findFirst().orElse(null);
-                if (lc != null) {
-                    int currentLivre = lc.getQuantiteLivre() != null ? lc.getQuantiteLivre() : 0;
-                    lc.setQuantiteLivre(Math.max(0, currentLivre - (lr.getQuantiteRecu() != null ? lr.getQuantiteRecu() : 0)));
-                    ligneCommandeRepository.save(lc);
+                // Le stock à corriger est celui de la ligne de commande réceptionnée.
+                LigneCommande lc = null;
+                for (LigneCommande x : ligneCommandeRepository.findByCommandeFournisseurId(reception.getCommandeFournisseur().getId())) {
+                    if (x.getStock() == null || x.getStock().getProduit() == null || !prodId.equals(x.getStock().getProduit().getId())) continue;
+                    if (lc == null || (x.getQuantiteLivre() != null && x.getQuantiteLivre() >= recu)) lc = x;
                 }
+                if (lc == null || lc.getStock().getId() == null) {
+                    return refus(409, "Annulation impossible : le stock d'origine est introuvable pour " + lr.getProduit().getNomProduit());
+                }
+                Stock stock = stockRepository.findByIdForUpdate(lc.getStock().getId()).orElse(lc.getStock());
+
+                // On retire la quantité reçue du stock actuel : les ventes faites depuis restent prises en compte.
+                int actuel = stock.getQuantiteDisponible() != null ? stock.getQuantiteDisponible() : 0;
+                if (actuel < recu) {
+                    return refus(409, "Annulation impossible : une partie de la quantité reçue a déjà été vendue ou sortie pour "
+                            + lr.getProduit().getNomProduit() + " (reçu " + recu + ", en stock " + actuel + ")");
+                }
+                stock.setQuantiteDisponible(actuel - recu);
+
+                // Les anciens prix ne sont restaurés que si aucune autre réception ne les a fait évoluer depuis.
+                boolean derniere = reception.getDateReception() == null || receptionBoutiqueId == null
+                        || ligneReceptionRepository.countReceptionsUlterieures(prodId, receptionBoutiqueId, reception.getId(), reception.getDateReception()) == 0;
+                if (derniere && lr.getBeforeStockCostAverage() != null) {
+                    stock.setCostAverage(lr.getBeforeStockCostAverage());
+                    if (lr.getBeforeStockCostAverage().signum() > 0) {
+                        updateProductPricing(stock.getProduit(), lr.getBeforeStockCostAverage(), lr.getBeforeProduitPrixAchat(), stock);
+                    }
+                }
+                stockService.saveStock(stock);
+
+                int currentLivre = lc.getQuantiteLivre() != null ? lc.getQuantiteLivre() : 0;
+                lc.setQuantiteLivre(Math.max(0, currentLivre - recu));
+                ligneCommandeRepository.save(lc);
             }
 
             reception.setAnnule(true);
@@ -534,6 +583,7 @@ public class ReceptionController {
             return ResponseEntity.ok(java.util.Map.of("id", reception.getId(), "annule", true));
         } catch (Exception ex) {
             logger.error("Error canceling reception {}: {}", reception.getId(), ex.getMessage(), ex);
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.status(500).body(java.util.Map.of("error", "Internal server error"));
         }
     }
@@ -621,7 +671,9 @@ public class ReceptionController {
         }
 
         try {
-            Optional<CommandeFournisseur> commandeOpt = commandeFournisseurService.findById(receptionDTO.getIdCommandeFournisseur());
+            if (receptionDTO.getIdCommandeFournisseur() == null) return refus(400, "Commande requise");
+            // Verrou : deux validations simultanées ne doivent pas réceptionner deux fois la même quantité.
+            Optional<CommandeFournisseur> commandeOpt = commandeFournisseurRepository.findByIdForUpdate(receptionDTO.getIdCommandeFournisseur());
             if (!commandeOpt.isPresent()) {
                 return ResponseEntity.badRequest().build();
             }
@@ -633,7 +685,11 @@ public class ReceptionController {
                 return ResponseEntity.status(403).build();
             }
 
-            Boutique boutique = user.getBoutique();
+            Boutique boutique = commande.getBoutique() != null ? commande.getBoutique() : user.getBoutique();
+            if (boutique != null && inventaireService.existsActiveInventoryForBoutique(boutique.getId())) {
+                return refus(409, "Opération bloquée : inventaire actif pour cette boutique");
+            }
+            if (receptionDTO.getLignesReception() == null) receptionDTO.setLignesReception(List.of());
             Reception reception = new Reception();
             reception.setReference(receptionDTO.getReference());
             // Use client-provided dateReception if present (parse ISO or fallback to dd/MM/yyyy HH:mm:ss), otherwise use server now
@@ -695,6 +751,7 @@ public class ReceptionController {
                 Map<String, Object> err = new HashMap<>();
                 err.put("error", "Invalid stock state");
                 err.put("details", stockErrors);
+                com.smboutique.api.util.TxUtils.annulerTransaction();
                 return ResponseEntity.badRequest().body(err);
             }
 
@@ -706,6 +763,7 @@ public class ReceptionController {
                     Map<String, Object> err = new HashMap<>();
                     err.put("error", "Produit non trouvé sur la commande");
                     err.put("produitId", ligneDTO.getIdProduit());
+                    com.smboutique.api.util.TxUtils.annulerTransaction();
                     return ResponseEntity.badRequest().body(err);
                 }
                 Integer qteDejaRecue = ligneCommande.getQuantiteLivre() != null ? ligneCommande.getQuantiteLivre() : 0;
@@ -716,6 +774,7 @@ public class ReceptionController {
                     err.put("produitId", ligneDTO.getIdProduit());
                     err.put("receptionDemandee", receptionActuelle);
                     err.put("qteRestante", qteRestante);
+                    com.smboutique.api.util.TxUtils.annulerTransaction();
                     return ResponseEntity.badRequest().body(err);
                 }
             }
@@ -732,6 +791,7 @@ public class ReceptionController {
                 Stock st = ligneCommande.getStock();
                 Integer ancienStock = st != null ? st.getQuantiteDisponible() : null;
                 java.math.BigDecimal ancienCMP = st != null ? st.getCostAverage() : null;
+                Integer ancienPrixAchat = st != null && st.getProduit() != null ? st.getProduit().getPrixAchat() : null;
                 logger.info("Reception: produitId={}, stockId={}, ancienStock={}, ancienCMP={}, quantiteRecue={} , prixFournisseur={} ", ligneDTO.getIdProduit(), st != null ? st.getId() : null, ancienStock, ancienCMP, receptionActuelle, ligneCommande.getNewPrice());
 
                 Integer quantiteLivreActuelle = ligneCommande.getQuantiteLivre() != null ? ligneCommande.getQuantiteLivre() : 0;
@@ -770,13 +830,7 @@ public class ReceptionController {
                 // Save snapshot of stock/product state BEFORE the update (to allow safe rollback)
                 ligneReception.setBeforeStockQuantite(ancienStock);
                 ligneReception.setBeforeStockCostAverage(ancienCMP);
-                try {
-                    if (st != null && st.getProduit() != null) {
-                        ligneReception.setBeforeProduitPrixAchat(st.getProduit().getPrixAchat());
-                    }
-                } catch (Exception ex) {
-                    // ignore if not available
-                }
+                ligneReception.setBeforeProduitPrixAchat(ancienPrixAchat);
 
                 ligneReceptionService.save(ligneReception);
             }
@@ -788,12 +842,14 @@ public class ReceptionController {
             return ResponseEntity.ok(receptionDTO);
         } catch (RuntimeException e) {
             logger.error("Validation error during reception: {}", e.getMessage());
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             Map<String, Object> err = new HashMap<>();
             err.put("error", "Validation error");
             err.put("details", e.getMessage());
             return ResponseEntity.badRequest().body(err);
         } catch (Exception e) {
             logger.error("Unexpected error during reception: {}", e.getMessage(), e);
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             Map<String, Object> err = new HashMap<>();
             err.put("error", "Unexpected error during reception");
             err.put("details", e.getMessage());

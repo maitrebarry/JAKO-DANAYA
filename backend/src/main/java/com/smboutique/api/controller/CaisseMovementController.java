@@ -1,6 +1,5 @@
 package com.smboutique.api.controller;
 
-import com.smboutique.api.model.CaisseMovement;
 import com.smboutique.api.service.CaisseMovementService;
 import com.smboutique.api.service.UtilisateurService;
 import org.springframework.beans.factory.annotation.Autowired;

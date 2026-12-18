@@ -7,7 +7,6 @@ import com.smboutique.api.service.CommandeClientService;
 import com.smboutique.api.service.UtilisateurService;
 import com.smboutique.api.service.StockService;
 import com.smboutique.api.service.dto.DashboardOverviewDTO;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -38,14 +37,21 @@ public class DashboardController {
         this.boutiqueRepository = boutiqueRepository;
     }
 
+    private Long scopeBoutique(Long shopId) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Utilisateur user = authentication == null || authentication.getName() == null ? null
+                : utilisateurService.findByEmail(authentication.getName()).orElse(null);
+        return com.smboutique.api.security.BoutiqueAccess.scope(user, shopId);
+    }
+
     @GetMapping("/overview")
     public DashboardOverviewDTO overview(@RequestParam(value = "shopId", required = false) Long shopId, @RequestParam(value = "magasinId", required = false) Long magasinId) {
-        return dashboardService.getOverview(shopId, magasinId);
+        return dashboardService.getOverview(scopeBoutique(shopId), magasinId);
     }
 
     @GetMapping("/notifications/stock-alerts")
     public List<Map<String, Object>> getStockAlerts(@RequestParam(value = "shopId", required = false) Long shopId, @RequestParam(value = "magasinId", required = false) Long magasinId) {
-        return ((com.smboutique.api.service.impl.DashboardServiceImpl) dashboardService).getLowStockProducts(shopId, magasinId);
+        return ((com.smboutique.api.service.impl.DashboardServiceImpl) dashboardService).getLowStockProducts(scopeBoutique(shopId), magasinId);
     }
 
     @GetMapping("")

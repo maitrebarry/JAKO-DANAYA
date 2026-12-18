@@ -6,7 +6,9 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name = "paiement_client")
+@Table(name = "paiement_client", indexes = {
+        @Index(name = "idx_paiement_client_id_comnd_client", columnList = "id_comnd_client")
+})
 public class PaiementClient {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

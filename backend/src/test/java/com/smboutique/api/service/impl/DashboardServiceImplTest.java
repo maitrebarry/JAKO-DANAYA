@@ -2,7 +2,6 @@ package com.smboutique.api.service.impl;
 
 import com.smboutique.api.model.Boutique;
 import com.smboutique.api.model.CommandeClient;
-import com.smboutique.api.model.Role;
 import com.smboutique.api.model.Utilisateur;
 import com.smboutique.api.service.CommandeClientService;
 import com.smboutique.api.service.CommandeFournisseurService;
@@ -19,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;

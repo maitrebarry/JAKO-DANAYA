@@ -8,7 +8,10 @@ import java.time.LocalDateTime;
 @Entity
 @Data
 @ToString(exclude = {"lignes"})
-@Table(name = "commande_client")
+@Table(name = "commande_client", indexes = {
+        @Index(name = "idx_commande_client_id_utilisateur", columnList = "id_utilisateur"),
+        @Index(name = "idx_commande_client_id_boutique", columnList = "id_boutique")
+})
 public class CommandeClient {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

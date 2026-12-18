@@ -58,6 +58,55 @@ public class CommandeClientController {
     @Autowired
     private com.smboutique.api.service.MouvementService mouvementService;
 
+    @Autowired
+    private com.smboutique.api.repository.PaiementClientRepository paiementClientRepository;
+
+    @Autowired
+    private com.smboutique.api.repository.LivraisonRepository livraisonRepository;
+
+    @Autowired
+    private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
+
+    private boolean peut(com.smboutique.api.model.Utilisateur user, String... permissions) {
+        if (isSuperAdmin(user)) return true;
+        for (String p : permissions) if (utilisateurService.hasPermission(user, p)) return true;
+        return false;
+    }
+
+    /** Arrête une modification : intercepté par l'appelant, qui annule la transaction et renvoie le message. */
+    private static org.springframework.web.server.ResponseStatusException refus(int status, String message) {
+        return new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.valueOf(status), message);
+    }
+
+    private static Long longOf(Object v) {
+        return v == null || String.valueOf(v).isBlank() ? null : Long.valueOf(String.valueOf(v));
+    }
+
+    private static Integer intOf(Object v) {
+        return v == null || String.valueOf(v).isBlank() ? null : Integer.valueOf(new java.math.BigDecimal(String.valueOf(v)).intValue());
+    }
+
+    private static String produitNom(com.smboutique.api.model.LigneCommandeClient l) {
+        return l.getProduit() != null && l.getProduit().getNomProduit() != null ? l.getProduit().getNomProduit() : "ce produit";
+    }
+
+    /** Emballage désigné par la ligne, ou null quand le produit n'en a qu'un (ancien champ du produit). */
+    private com.smboutique.api.model.ProduitEmballage emballageDe(Object idEmballage, com.smboutique.api.model.Produit produit) {
+        Long id = longOf(idEmballage);
+        if (produit == null) return null;
+        if (id != null) {
+            com.smboutique.api.model.ProduitEmballage emb = produitEmballageRepository.findById(id).orElse(null);
+            if (emb == null || emb.getProduit() == null || !emb.getProduit().getId().equals(produit.getId())) {
+                throw refus(400, "Cet emballage n'appartient pas au produit " + produit.getNomProduit());
+            }
+            return emb;
+        }
+        if (produitEmballageRepository.findByProduitId(produit.getId()).size() > 1) {
+            throw refus(400, "Veuillez préciser l'emballage pour " + produit.getNomProduit());
+        }
+        return null;
+    }
+
     // Helper to get authenticated user
     private com.smboutique.api.model.Utilisateur getCurrentUser() {
         org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
@@ -209,147 +258,156 @@ public class CommandeClientController {
 
     @PostMapping
     public CommandeClient createCommandeClient(@RequestBody CommandeClient commandeClient) {
+        com.smboutique.api.model.Utilisateur current = getCurrentUser();
+        if (!peut(current, "COMMANDE_CREER", "VENTE_CREER")) {
+            throw refus(403, "Permission insuffisante pour créer une commande");
+        }
+        commandeClient.setId(null);
+        // Le montant payé ne vient que des paiements enregistrés.
+        commandeClient.setPaie(0);
+        if (!isSuperAdmin(current)) {
+            commandeClient.setBoutique(current.getBoutique());
+            commandeClient.setUtilisateur(current);
+        }
         CommandeClient saved = commandeClientService.save(commandeClient);
         try {
-            com.smboutique.api.model.Utilisateur current = null;
-            try { current = getCurrentUser(); } catch (Exception ex) { /* ignore */ }
-            mouvementService.log("COMMANDE", "CREATION", "Commande client créée", saved.getId(), saved.getBoutique() != null ? saved.getBoutique().getId() : null, null, current != null ? current.getId() : null, saved.getTotal() != null ? Double.valueOf(saved.getTotal()) : null);
+            mouvementService.log("COMMANDE", "CREATION", "Commande client créée", saved.getId(), saved.getBoutique() != null ? saved.getBoutique().getId() : null, null, current.getId(), saved.getTotal() != null ? Double.valueOf(saved.getTotal()) : null);
         } catch (Exception e) { /* ignore logging errors */ }
         return saved;
     }
 
     @PutMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> updateCommandeClient(@PathVariable Long id, @RequestBody java.util.Map<String, Object> payload) {
-        return commandeClientService.findById(id)
-                .map(commandeClient -> {
-                    try {
-                        logger.info("Update commande payload for id {}: {}", id, payload);
-                        if (payload.containsKey("reference")) commandeClient.setReference((String) payload.get("reference"));
-                        if (payload.containsKey("dateCommande") || payload.containsKey("dateVente")) {
-                            String dt = payload.containsKey("dateCommande") ? (String) payload.get("dateCommande") : (String) payload.get("dateVente");
-                            if (dt != null) {
-                                java.time.LocalDateTime parsed = parseToLocalDateTime(dt);
-                                if (parsed != null) {
-                                    commandeClient.setDateCommande(parsed);
-                                } else {
-                                    logger.warn("Could not parse dateCommande '{}' for commande id {}", dt, commandeClient.getId());
-                                }
-                            }
+        com.smboutique.api.model.Utilisateur current = getCurrentUser();
+        if (!peut(current, "COMMANDE_MODIFIER", "VENTE_MODIFIER")) {
+            return ResponseEntity.status(403).body(java.util.Map.of("error", "Permission insuffisante pour modifier une commande"));
+        }
+        CommandeClient commandeClient = commandeClientRepository.findByIdForUpdate(id).orElse(null);
+        if (commandeClient == null) return ResponseEntity.notFound().build();
+        Long boutiqueId = commandeClient.getBoutique() != null ? commandeClient.getBoutique().getId()
+                : com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(commandeClient.getUtilisateur());
+        if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, boutiqueId)) {
+            return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé"));
+        }
+        try {
+            if (payload.containsKey("reference")) commandeClient.setReference((String) payload.get("reference"));
+            if (payload.containsKey("dateCommande") || payload.containsKey("dateVente")) {
+                String dt = payload.containsKey("dateCommande") ? (String) payload.get("dateCommande") : (String) payload.get("dateVente");
+                java.time.LocalDateTime parsed = parseToLocalDateTime(dt);
+                if (parsed != null) commandeClient.setDateCommande(parsed);
+                else if (dt != null) logger.warn("Could not parse dateCommande '{}' for commande id {}", dt, commandeClient.getId());
+            }
+            // "paie" est volontairement ignoré : l'écran web envoie toujours 0, ce qui effaçait les paiements reçus.
+            if (intOf(payload.get("total")) != null) {
+                int total = intOf(payload.get("total"));
+                int dejaPaye = commandeClient.getPaie() != null ? commandeClient.getPaie() : 0;
+                if (total < dejaPaye) throw refus(409, "Le total ne peut pas être inférieur au montant déjà payé (" + dejaPaye + ")");
+                commandeClient.setTotal(total);
+            }
+            if (payload.get("client") instanceof java.util.Map<?, ?> c && c.get("id") != null) {
+                clientGrossisteRepository.findById(longOf(c.get("id"))).ifPresent(commandeClient::setClient);
+            }
+            if (payload.get("produitsSelectionnes") instanceof java.util.List<?> list) {
+                modifierLignes(commandeClient, list, boutiqueId, current);
+            }
 
-                        // helper to parse flexible date formats
-                        // (placed here to keep change minimal; a shared util is preferable)
-                        
-                        // end mapping
-                        }
-                        if (payload.containsKey("total")) commandeClient.setTotal(((Number) payload.get("total")).intValue());
-                        if (payload.containsKey("paie")) commandeClient.setPaie(((Number) payload.get("paie")).intValue());
-                        if (payload.containsKey("client") && payload.get("client") instanceof java.util.Map) {
-                            java.util.Map<?,?> c = (java.util.Map<?,?>) payload.get("client");
-                            if (c.get("id") != null) {
-                                Long cid = Long.parseLong(String.valueOf(c.get("id")));
-                                com.smboutique.api.model.ClientGrossiste clientEntity = clientGrossisteRepository.findById(cid).orElse(null);
-                                if (clientEntity != null) commandeClient.setClient(clientEntity);
-                            }
-                        }
+            CommandeClient saved = commandeClientRepository.saveAndFlush(commandeClient);
+            try {
+                mouvementService.log("COMMANDE", "MODIFICATION", "Commande client modifiée", saved.getId(), boutiqueId, null, current.getId(), saved.getTotal() != null ? Double.valueOf(saved.getTotal()) : null);
+            } catch (Exception e) { /* ignore logging errors */ }
+            return ResponseEntity.ok(saved);
+        } catch (org.springframework.web.server.ResponseStatusException ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
+            return ResponseEntity.status(ex.getStatusCode()).body(java.util.Map.of("error", String.valueOf(ex.getReason())));
+        } catch (Exception ex) {
+            logger.error("Error while updating commande id {}", id, ex);
+            com.smboutique.api.util.TxUtils.annulerTransaction();
+            return ResponseEntity.status(500).body(java.util.Map.of("error", "Erreur lors de la modification de la commande. Aucune modification n'a été appliquée."));
+        }
+    }
 
-                        // Process produitsSelectionnes if provided (update/create/delete lignes)
-                        if (payload.containsKey("produitsSelectionnes") && payload.get("produitsSelectionnes") instanceof java.util.List) {
-                            java.util.List<?> list = (java.util.List<?>) payload.get("produitsSelectionnes");
-                            // Track processed ligne ids
-                            java.util.Set<Long> processed = new java.util.HashSet<>();
+    private void modifierLignes(CommandeClient commande, java.util.List<?> demandees, Long boutiqueId, com.smboutique.api.model.Utilisateur current) {
+        if (commande.getLignes() == null) commande.setLignes(new java.util.ArrayList<>());
+        boolean optionRevendeur = current.getBoutique() != null && Boolean.TRUE.equals(current.getBoutique().getOptionRevendeur());
+        java.util.List<com.smboutique.api.model.LigneCommandeClient> restantes = new java.util.ArrayList<>(commande.getLignes());
+        java.util.List<com.smboutique.api.model.LigneCommandeClient> nouvelles = new java.util.ArrayList<>();
 
-                            // Build map of existing lignes
-                            java.util.Map<Long, com.smboutique.api.model.LigneCommandeClient> existing = new java.util.HashMap<>();
-                            for (com.smboutique.api.model.LigneCommandeClient l : commandeClient.getLignes()) {
-                                if (l.getId() != null) existing.put(l.getId(), l);
-                            }
+        for (Object o : demandees) {
+            if (!(o instanceof java.util.Map<?, ?> lm)) continue;
+            Long ligneId = longOf(lm.get("ligneId"));
+            com.smboutique.api.model.LigneCommandeClient ligne = ligneId == null ? null
+                    : restantes.stream().filter(l -> ligneId.equals(l.getId())).findFirst().orElse(null);
+            if (ligne != null) {
+                restantes.remove(ligne);
+            } else {
+                ligne = new com.smboutique.api.model.LigneCommandeClient();
+                ligne.setCommandeClient(commande);
+                ligne.setQuantiteLivre(0);
+                ligne.setProduit(produitDe(lm, boutiqueId));
+                nouvelles.add(ligne);
+            }
 
-                            for (Object o : list) {
-                                if (!(o instanceof java.util.Map)) continue;
-                                java.util.Map<?,?> lm = (java.util.Map<?,?>) o;
-                                Long ligneId = lm.get("ligneId") != null ? Long.parseLong(String.valueOf(lm.get("ligneId"))) : null;
+            Integer quantite;
+            if (Boolean.TRUE.equals(lm.get("venteParConditionnement"))) {
+                Integer nb = intOf(lm.get("quantiteConditionnement"));
+                Object idEmballage = lm.get("id_emballage") != null ? lm.get("id_emballage")
+                        : ligne.getEmballage() != null ? ligne.getEmballage().getId() : null;
+                com.smboutique.api.model.ProduitEmballage emb = emballageDe(idEmballage, ligne.getProduit());
+                Integer flat = ligne.getProduit() != null ? ligne.getProduit().getNombreUnitesParConditionnement() : null;
+                int parEmballage = emb != null ? emb.getNombreUnites() : flat != null ? flat : 1;
+                quantite = (nb == null ? 0 : nb) * parEmballage;
+                ligne.setQuantiteConditionnement(nb);
+                ligne.setEmballage(emb);
+            } else {
+                quantite = intOf(lm.get("quantite"));
+                if (quantite == null) quantite = ligne.getQuantite();
+                else if (!quantite.equals(ligne.getQuantite())) {
+                    ligne.setQuantiteConditionnement(null);
+                    ligne.setEmballage(null);
+                }
+            }
+            if (quantite == null || quantite <= 0) throw refus(400, "Quantité invalide pour " + produitNom(ligne));
+            int livre = ligne.getQuantiteLivre() != null ? ligne.getQuantiteLivre() : 0;
+            if (quantite < livre) {
+                throw refus(409, "La quantité de " + produitNom(ligne) + " ne peut pas être inférieure à la quantité déjà livrée (" + livre + ")");
+            }
+            ligne.setQuantite(quantite);
 
-                                if (ligneId != null && existing.containsKey(ligneId)) {
-                                    // update existing ligne
-                                    com.smboutique.api.model.LigneCommandeClient lcc = existing.get(ligneId);
-                                    // compute quantite
-                                    Integer q = null;
-                                    if (lm.get("venteParConditionnement") != null && Boolean.TRUE.equals(lm.get("venteParConditionnement"))) {
-                                        Integer qCond = lm.get("quantiteConditionnement") != null ? Integer.parseInt(String.valueOf(lm.get("quantiteConditionnement"))) : 0;
-                                        Integer mul = lcc.getProduit() != null ? (lcc.getProduit().getNombreUnitesParConditionnement() != null ? lcc.getProduit().getNombreUnitesParConditionnement() : 0) : 0;
-                                        q = qCond * mul;
-                                    } else if (lm.get("quantite") != null) {
-                                        q = Integer.parseInt(String.valueOf(lm.get("quantite")));
-                                    }
-                                    if (q != null) lcc.setQuantite(q);
+            Integer prix = intOf(lm.get("prix"));
+            if (prix != null && prix < 0) throw refus(400, "Prix invalide pour " + produitNom(ligne));
+            if (prix != null) ligne.setNewPrice(prix);
+            Integer prixRevendeur = intOf(lm.get("prixRevendeur"));
+            if (optionRevendeur && prixRevendeur != null && prixRevendeur >= 0) ligne.setPrixRevendeur(prixRevendeur);
+            if (lm.get("priceMode") != null) {
+                try { ligne.setPriceMode(com.smboutique.api.model.PriceMode.valueOf(String.valueOf(lm.get("priceMode")))); } catch (IllegalArgumentException ignore) { /* mode inconnu : inchangé */ }
+            }
+        }
 
-                                    if (lm.get("prix") != null) lcc.setNewPrice(Integer.parseInt(String.valueOf(lm.get("prix"))));
-                                    if (lm.get("priceMode") != null) {
-                                        try { lcc.setPriceMode(com.smboutique.api.model.PriceMode.valueOf(String.valueOf(lm.get("priceMode")))); } catch (Exception ignore) {}
-                                    }
-                                    ligneCommandeClientService.save(lcc);
-                                    processed.add(lcc.getId());
-                                } else {
-                                    // new ligne
-                                    com.smboutique.api.model.LigneCommandeClient lcc = new com.smboutique.api.model.LigneCommandeClient();
-                                    // try id_stock -> product
-                                    if (lm.get("id_stock") != null) {
-                                        Long sid = Long.parseLong(String.valueOf(lm.get("id_stock")));
-                                        com.smboutique.api.model.Stock s = stockRepository.findById(sid).orElse(null);
-                                        if (s != null) lcc.setProduit(s.getProduit());
-                                    } else if (lm.get("produitId") != null) {
-                                        Long pid = Long.parseLong(String.valueOf(lm.get("produitId")));
-                                        com.smboutique.api.model.Produit p = produitRepository.findById(pid).orElse(null);
-                                        if (p != null) lcc.setProduit(p);
-                                    }
+        // Lignes absentes de la demande : supprimées, sauf si une livraison a déjà eu lieu.
+        for (com.smboutique.api.model.LigneCommandeClient retiree : restantes) {
+            if (retiree.getQuantiteLivre() != null && retiree.getQuantiteLivre() > 0) {
+                throw refus(409, "Impossible de retirer " + produitNom(retiree) + " : une partie a déjà été livrée");
+            }
+        }
+        commande.getLignes().removeAll(restantes);
+        for (com.smboutique.api.model.LigneCommandeClient retiree : restantes) ligneCommandeClientService.deleteById(retiree.getId());
+        commande.getLignes().addAll(nouvelles);
+    }
 
-                                    // set quantity
-                                    Integer q = 0;
-                                    if (lm.get("venteParConditionnement") != null && Boolean.TRUE.equals(lm.get("venteParConditionnement"))) {
-                                        Integer qCond = lm.get("quantiteConditionnement") != null ? Integer.parseInt(String.valueOf(lm.get("quantiteConditionnement"))) : 0;
-                                        Integer mul = lcc.getProduit() != null ? (lcc.getProduit().getNombreUnitesParConditionnement() != null ? lcc.getProduit().getNombreUnitesParConditionnement() : 0) : 0;
-                                        q = qCond * mul;
-                                    } else if (lm.get("quantite") != null) {
-                                        q = Integer.parseInt(String.valueOf(lm.get("quantite")));
-                                    }
-                                    lcc.setQuantite(q);
-                                    lcc.setQuantiteLivre(0);
-
-                                    if (lm.get("prix") != null) lcc.setNewPrice(Integer.parseInt(String.valueOf(lm.get("prix"))));
-                                    if (lm.get("priceMode") != null) {
-                                        try { lcc.setPriceMode(com.smboutique.api.model.PriceMode.valueOf(String.valueOf(lm.get("priceMode")))); } catch (Exception ignore) {}
-                                    }
-
-                                    lcc.setCommandeClient(commandeClient);
-                                    com.smboutique.api.model.LigneCommandeClient savedL = ligneCommandeClientService.save(lcc);
-                                    if (savedL.getId() != null) processed.add(savedL.getId());
-                                }
-                            }
-
-                            // delete removed lignes
-                            for (com.smboutique.api.model.LigneCommandeClient existingL : new java.util.ArrayList<>(commandeClient.getLignes())) {
-                                if (existingL.getId() != null && !processed.contains(existingL.getId())) {
-                                    ligneCommandeClientService.deleteById(existingL.getId());
-                                }
-                            }
-
-                            // reload lignes onto commande client
-                            commandeClient.setLignes(ligneCommandeClientService.findByCommandeClientId(commandeClient.getId()));
-                        }
-
-                        com.smboutique.api.model.CommandeClient saved = commandeClientService.save(commandeClient);
-                        try {
-                            com.smboutique.api.model.Utilisateur current = null;
-                            try { current = getCurrentUser(); } catch (Exception ex) { /* ignore */ }
-                            mouvementService.log("COMMANDE", "MODIFICATION", "Commande client modifiée", saved.getId(), saved.getBoutique() != null ? saved.getBoutique().getId() : null, null, current != null ? current.getId() : null, saved.getTotal() != null ? Double.valueOf(saved.getTotal()) : null);
-                        } catch (Exception e) { /* ignore logging errors */ }
-                        return ResponseEntity.ok(saved);
-                    } catch (Exception ex) {
-                        logger.error("Error while updating commande id {} with payload {}", id, payload, ex);
-                        return ResponseEntity.status(500).body(ex.getMessage());
-                    }
-                })
-                .orElse(ResponseEntity.notFound().build());
+    private com.smboutique.api.model.Produit produitDe(java.util.Map<?, ?> ligne, Long boutiqueId) {
+        if (ligne.get("id_stock") != null) {
+            com.smboutique.api.model.Stock s = stockRepository.findById(longOf(ligne.get("id_stock"))).orElseThrow(() -> refus(400, "Stock introuvable"));
+            if (com.smboutique.api.security.BoutiqueAccess.isForeign(s, boutiqueId)) throw refus(403, "Ce stock n'appartient pas à la boutique de la commande");
+            return s.getProduit();
+        }
+        Long produitId = longOf(ligne.get("produitId"));
+        com.smboutique.api.model.Produit p = produitId == null ? null : produitRepository.findById(produitId).orElse(null);
+        if (p == null) throw refus(400, "Produit introuvable");
+        if (boutiqueId != null && stockRepository.findFirstByProduitIdAndBoutiqueIdAndMagasinIsNull(produitId, boutiqueId).isEmpty()) {
+            throw refus(403, "Ce produit n'appartient pas à la boutique de la commande");
+        }
+        return p;
     }
 
     // Enregistrer un paiement pour une commande client (créé un PaiementClient et met à jour le champ paie de la commande)
@@ -381,6 +439,9 @@ public class CommandeClientController {
             java.util.Optional<CommandeClient> cmdOpt = commandeClientRepository.findByIdForUpdate(id);
             if (!cmdOpt.isPresent()) return ResponseEntity.notFound().build();
             CommandeClient cmd = cmdOpt.get();
+            if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, cmd.getBoutique())) {
+                return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé"));
+            }
 
             Integer paieExistante = cmd.getPaie() != null ? cmd.getPaie() : 0;
             Integer totalCommande = cmd.getTotal() != null ? cmd.getTotal() : 0;
@@ -580,109 +641,78 @@ public class CommandeClientController {
 
     @DeleteMapping("/{id}")
     @org.springframework.transaction.annotation.Transactional
-    public ResponseEntity<Void> deleteCommandeClient(@PathVariable Long id) {
-        return commandeClientService.findById(id)
-                .map(commandeClient -> {
-                    // Permission check: require COMMANDE_SUPPRIMER or SUPERADMIN
-                    org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-                    if (authentication == null || authentication.getName() == null) {
-                        return ResponseEntity.status(403).<Void>build();
-                    }
-                    com.smboutique.api.model.Utilisateur user = utilisateurService.findByEmail(authentication.getName()).orElse(null);
-                    if (user == null) return ResponseEntity.status(403).<Void>build();
-                    boolean isSuper = user.getRoles() != null && user.getRoles().stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r.getName()));
-                    if (!isSuper && !utilisateurService.hasPermission(user, "COMMANDE_SUPPRIMER")) {
-                        return ResponseEntity.status(403).<Void>build();
-                    }
+    public ResponseEntity<?> deleteCommandeClient(@PathVariable Long id) {
+        com.smboutique.api.model.Utilisateur user = getCurrentUser();
+        if (!peut(user, "COMMANDE_SUPPRIMER")) {
+            return ResponseEntity.status(403).body(java.util.Map.of("error", "Permission insuffisante pour supprimer une commande"));
+        }
+        CommandeClient commande = commandeClientRepository.findByIdForUpdate(id).orElse(null);
+        if (commande == null) return ResponseEntity.notFound().build();
+        Long boutiqueId = commande.getBoutique() != null ? commande.getBoutique().getId()
+                : com.smboutique.api.security.BoutiqueAccess.boutiqueIdOf(commande.getUtilisateur());
+        if (!com.smboutique.api.security.BoutiqueAccess.canAccess(user, boutiqueId)) {
+            return ResponseEntity.status(403).body(java.util.Map.of("error", "Accès refusé"));
+        }
+        try {
+            if (livraisonRepository.countByCommandeClientId(id) > 0) {
+                throw refus(409, "Cette commande a des livraisons enregistrées : elle ne peut pas être supprimée");
+            }
+            java.util.List<com.smboutique.api.model.PaiementClient> paiements = paiementClientService.findByCommandeClientId(id);
+            for (com.smboutique.api.model.PaiementClient p : paiements) {
+                if (!Boolean.TRUE.equals(p.getAnnule())) rembourser(p, commande, boutiqueId, user);
+            }
+            // Les montants restent tracés dans le journal de caisse et les mouvements.
+            paiementClientRepository.deleteAll(paiements);
+            paiementClientRepository.flush();
+            commandeClientService.deleteById(id);
+            commandeClientRepository.flush();
+        } catch (org.springframework.web.server.ResponseStatusException ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
+            return ResponseEntity.status(ex.getStatusCode()).body(java.util.Map.of("error", String.valueOf(ex.getReason())));
+        }
+        try { mouvementService.log("COMMANDE", "SUPPRESSION", "Commande client supprimée", id, boutiqueId, null, user.getId(), null); } catch (Exception e) { /* ignore */ }
+        return ResponseEntity.ok().build();
+    }
 
-                    // Annul and revert payments related to this commande (if not already annulled)
-                    try {
-                        java.util.List<com.smboutique.api.model.PaiementClient> paiements = paiementClientService.findByCommandeClientId(commandeClient.getId());
-                        int totalReverted = 0;
-                        for (com.smboutique.api.model.PaiementClient p : paiements) {
-                            if (p.getAnnule() != null && p.getAnnule()) continue;
-                            int montant = p.getMontantPaye() != null ? p.getMontantPaye() : 0;
+    /** Retire de la caisse un paiement reçu, avant la suppression de sa commande. */
+    private void rembourser(com.smboutique.api.model.PaiementClient p, CommandeClient commande, Long boutiqueId, com.smboutique.api.model.Utilisateur user) {
+        int montant = p.getMontantPaye() != null ? p.getMontantPaye() : 0;
+        String refC = p.getReferenceCaisse() == null ? "" : p.getReferenceCaisse().trim();
+        if (montant > 0 && !refC.isEmpty()) {
+            com.smboutique.api.model.Caisse caisse = caisseRepository.findFirstByReferenceAndBoutiqueIdOrderByIdDesc(refC, boutiqueId)
+                    .flatMap(c -> caisseRepository.findByIdForUpdate(c.getId()))
+                    .orElseThrow(() -> refus(409, "Caisse " + refC + " introuvable : le paiement ne peut pas être remboursé"));
+            int avant = caisse.getMontantTotal() != null ? caisse.getMontantTotal() : 0;
+            if (avant < montant) {
+                throw refus(409, "Solde insuffisant dans la caisse " + refC + " pour rembourser le paiement (" + avant + " disponible, " + montant + " à rembourser)");
+            }
+            caisse.setMontantTotal(avant - montant);
+            caisseService.save(caisse);
 
-                            try {
-                                p.setAnnule(true);
-                                p.setAnnuleAt(java.time.LocalDateTime.now());
-                                p.setAnnulePar(user.getId());
-                                p.setAnnuleReason("Annulation automatique lors de suppression commande");
-                                paiementClientService.save(p);
-                                try {
-                                    mouvementService.log("PAIEMENT", "ANNULATION", "Annulation de paiement", commandeClient.getId(), commandeClient.getBoutique() != null ? commandeClient.getBoutique().getId() : null, null, user != null ? user.getId() : null, Double.valueOf(montant));
-                                } catch (Exception le) { /* ignore logging errors */ }
-                            } catch (Exception ex) {
-                                // ignore individual payment save errors
-                            }
+            com.smboutique.api.model.CaisseTransaction tx = new com.smboutique.api.model.CaisseTransaction();
+            tx.setType(com.smboutique.api.model.CaisseTransaction.TransactionType.REVERSAL);
+            tx.setMontant(montant);
+            tx.setPaiementId(p.getId());
+            tx.setCommandeId(commande.getId());
+            tx.setUserId(user.getId());
+            tx.setReferenceCaisse(refC);
+            tx.setBoutiqueId(boutiqueId);
+            tx.setRaison("Annulation commande supprimée");
+            caisseTransactionService.save(tx);
 
-                            // revert caisse if payment was recorded against a caisse reference
-                            try {
-                                String refC = p.getReferenceCaisse();
-                                if (refC != null && !refC.trim().isEmpty()) {
-                                    java.util.Optional<com.smboutique.api.model.Caisse> maybeC = caisseRepository.findByReference(refC);
-                                    java.util.Optional<com.smboutique.api.model.Caisse> locked = maybeC.flatMap(c -> c.getId() != null ? caisseRepository.findByIdForUpdate(c.getId()) : java.util.Optional.empty());
-                                    if (locked.isPresent()) {
-                                        com.smboutique.api.model.Caisse caisse = locked.get();
-                                        Integer cur = caisse.getMontantTotal() != null ? caisse.getMontantTotal() : 0;
-                                        Integer before = cur;
-                                        caisse.setMontantTotal(Math.max(0, cur - montant));
-                                        caisseService.save(caisse);
-
-                                        try {
-                                            com.smboutique.api.model.CaisseTransaction tx = new com.smboutique.api.model.CaisseTransaction();
-                                            tx.setType(com.smboutique.api.model.CaisseTransaction.TransactionType.REVERSAL);
-                                            tx.setMontant(montant);
-                                            tx.setPaiementId(p.getId());
-                                            tx.setCommandeId(commandeClient.getId());
-                                            tx.setUserId(user.getId());
-                                            tx.setReferenceCaisse(refC);
-                                            tx.setBoutiqueId(commandeClient.getBoutique() != null ? commandeClient.getBoutique().getId() : null);
-                                            tx.setRaison("Annulation commande supprimée");
-                                            caisseTransactionService.save(tx);
-                                        } catch (Exception txe) {
-                                            // ignore tx errors
-                                        }
-
-                                        // record detailed movement REVERSAL
-                                        try {
-                                            com.smboutique.api.model.CaisseMovement mv = new com.smboutique.api.model.CaisseMovement();
-                                            mv.setType(com.smboutique.api.model.CaisseMovement.MovementType.REVERSAL);
-                                            mv.setMontant(montant);
-                                            mv.setBalanceBefore(before);
-                                            mv.setBalanceAfter(caisse.getMontantTotal());
-                                            mv.setPaiementId(p.getId());
-                                            mv.setCommandeId(commandeClient.getId());
-                                            mv.setUserId(user.getId());
-                                            mv.setReferenceCaisse(refC);
-                                            mv.setBoutiqueId(commandeClient.getBoutique() != null ? commandeClient.getBoutique().getId() : null);
-                                            mv.setRaison("Annulation commande supprimée");
-                                            caisseMovementService.save(mv);
-                                        } catch (Exception mvex) {
-                                            // ignore movement errors
-                                        }
-                                    }
-                                }
-                            } catch (Exception inner) {
-                                // ignore per-payment reversal errors
-                            }
-
-                            totalReverted += montant;
-                        }
-
-                        // Update commande paie to reflect annulled payments before deletion (safety)
-                        Integer currentPaie = commandeClient.getPaie() != null ? commandeClient.getPaie() : 0;
-                        commandeClient.setPaie(Math.max(0, currentPaie - totalReverted));
-                        commandeClientService.save(commandeClient);
-                    } catch (Exception ex) {
-                        org.slf4j.LoggerFactory.getLogger(CommandeClientController.class).warn("Error while annulling payments during commande delete: {}", ex.getMessage());
-                    }
-
-                    // Finally delete the commande
-                    commandeClientService.deleteById(id);
-                    try { mouvementService.log("COMMANDE", "SUPPRESSION", "Commande client supprimée", id, commandeClient.getBoutique() != null ? commandeClient.getBoutique().getId() : null, null, user != null ? user.getId() : null, null); } catch (Exception e) { /* ignore */ }
-                    return ResponseEntity.ok().<Void>build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+            com.smboutique.api.model.CaisseMovement mv = new com.smboutique.api.model.CaisseMovement();
+            mv.setType(com.smboutique.api.model.CaisseMovement.MovementType.REVERSAL);
+            mv.setMontant(montant);
+            mv.setBalanceBefore(avant);
+            mv.setBalanceAfter(avant - montant);
+            mv.setPaiementId(p.getId());
+            mv.setCommandeId(commande.getId());
+            mv.setUserId(user.getId());
+            mv.setReferenceCaisse(refC);
+            mv.setBoutiqueId(boutiqueId);
+            mv.setRaison("Annulation commande supprimée");
+            caisseMovementService.save(mv);
+        }
+        try { mouvementService.log("PAIEMENT", "ANNULATION", "Annulation de paiement", commande.getId(), boutiqueId, null, user.getId(), Double.valueOf(montant)); } catch (Exception e) { /* ignore logging errors */ }
     }
 }

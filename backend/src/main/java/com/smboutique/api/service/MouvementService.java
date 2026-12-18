@@ -35,7 +35,7 @@ public interface MouvementService {
         venteOpt.ifPresent(vente -> {
             String desc = "Vente enregistrée";
             Long boutiqueId = vente.getBoutique() != null ? vente.getBoutique().getId() : null;
-            Double montant = vente.getMontantTotal() != null ? Double.valueOf(vente.getMontantTotal()) : null;
+            Double montant = vente.montantEncaisse().doubleValue();
             log("VENTE", "CASH", desc, vente.getId(), boutiqueId, null, utilisateurId, montant);
         });
     }

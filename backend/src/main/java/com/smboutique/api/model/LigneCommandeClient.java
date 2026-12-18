@@ -7,7 +7,10 @@ import lombok.ToString;
 @Entity
 @Data
 @ToString(exclude = {"commandeClient"})
-@Table(name = "ligne_commande_client")
+@Table(name = "ligne_commande_client", indexes = {
+        @Index(name = "idx_ligne_commande_client_id_produit", columnList = "id_produit"),
+        @Index(name = "idx_ligne_commande_client_id_cmd_client", columnList = "id_cmd_client")
+})
 public class LigneCommandeClient {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

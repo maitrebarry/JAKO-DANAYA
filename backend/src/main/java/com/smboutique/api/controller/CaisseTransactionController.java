@@ -29,6 +29,10 @@ public class CaisseTransactionController {
             return ResponseEntity.badRequest().build();
         }
         List<CaisseTransaction> txs = caisseTransactionService.findByReferenceCaisse(referenceCaisse.trim());
+        // Deux boutiques peuvent avoir la même référence de caisse : ne garder que la sienne.
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        com.smboutique.api.model.Utilisateur user = auth == null || auth.getName() == null ? null : utilisateurService.findByEmail(auth.getName()).orElse(null);
+        txs = txs.stream().filter(t -> com.smboutique.api.security.BoutiqueAccess.canAccess(user, t.getBoutiqueId())).toList();
         return ResponseEntity.ok(enrichTransactionsWithCurrency(txs));
     }
 

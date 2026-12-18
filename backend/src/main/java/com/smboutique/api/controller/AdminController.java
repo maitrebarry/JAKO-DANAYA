@@ -166,10 +166,15 @@ public class AdminController {
     public List<ShopDTO> listShops() {
         List<Boutique> shops = boutiqueRepository.findAll();
         if (shops == null) return List.of();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Utilisateur current = authentication == null || authentication.getName() == null ? null
+                : utilisateurRepository.findByEmailIgnoreCase(authentication.getName()).orElse(null);
+        shops = shops.stream().filter(b -> com.smboutique.api.security.BoutiqueAccess.canAccess(current, b)).collect(Collectors.toList());
         return shops.stream().map(b -> new ShopDTO(b.getId(), b.getNom(), b.getQuartier())).collect(Collectors.toList());
     }
 
     @GetMapping("/alerts")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     public List<AlertDTO> listAlerts() {
         // read last log lines and filter
         File log = new File("logs/application.log");
@@ -192,6 +197,7 @@ public class AdminController {
     }
 
     @GetMapping("/logs")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     public List<String> tailLogs(@RequestParam(value = "lines", required = false, defaultValue = "200") int lines) {
         File log = new File("logs/application.log");
         if (!log.exists()) return List.of();

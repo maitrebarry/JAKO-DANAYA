@@ -89,6 +89,7 @@ public class VenteCashControllerTest {
         produit = new Produit();
         produit.setNomProduit("P1");
         produit.setPrixAchat(1000);
+        produit.setPrixDetail(2500);
         produit.setNombreUnitesParConditionnement(10);
         produit = produitRepository.save(produit);
 
@@ -299,6 +300,7 @@ public class VenteCashControllerTest {
         s3.setProduit(savedP3);
         // Boutique-level stock
         s3.setMagasin(null);
+        s3.setBoutique(boutique);
         s3.setQuantiteDisponible(100);
         s3.setCostAverage(new BigDecimal("25.00"));
         s3.setLastPurchasePrice(new BigDecimal("25.00"));
@@ -337,7 +339,8 @@ public class VenteCashControllerTest {
     void createVenteCash_conditionnement_fractionnement_partial_decrementsStock_and_createsMouvement() throws Exception {
         Produit p4 = new Produit();
         p4.setNomProduit("P4");
-        p4.setPrixAchat(1000);
+        p4.setPrixAchat(100);
+        p4.setPrixDetail(200);
         p4.setNombreUnitesParConditionnement(24);
         Produit savedP4 = produitRepository.save(p4);
 

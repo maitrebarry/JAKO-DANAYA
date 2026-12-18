@@ -20,6 +20,9 @@ public class PaiementClientController {
     private com.smboutique.api.service.CommandeClientService commandeClientService;
 
     @Autowired
+    private com.smboutique.api.repository.PaiementClientRepository paiementClientRepository;
+
+    @Autowired
     private com.smboutique.api.service.PdfService pdfService;
 
     @Autowired
@@ -42,7 +45,10 @@ public class PaiementClientController {
 
     @GetMapping
     public List<PaiementClient> getAllPaiementClients() {
-        return paiementClientService.findAll();
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        com.smboutique.api.model.Utilisateur user = auth == null || auth.getName() == null ? null : utilisateurService.findByEmail(auth.getName()).orElse(null);
+        if (isSuperAdmin(user)) return paiementClientService.findAll();
+        return paiementClientRepository.findByCommandeClientBoutiqueId(com.smboutique.api.security.BoutiqueAccess.scope(user, null));
     }
 
     @GetMapping("/{id}")
@@ -96,7 +102,8 @@ public class PaiementClientController {
             // require explicit create permission (or superadmin)
             return ResponseEntity.status(403).build();
         }
-        return ResponseEntity.ok(paiementClientService.save(paiementClient));
+        // Un paiement créé ici ne mettrait à jour ni la commande ni la caisse.
+        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Enregistrez le paiement depuis la commande : /api/commandes-clients/{id}/paiement");
     }
 
     @PutMapping("/{id}")
@@ -113,11 +120,12 @@ public class PaiementClientController {
 
         return paiementClientService.findById(id)
                 .map(paiementClient -> {
-                    paiementClient.setMontantPaye(paiementClientDetails.getMontantPaye());
+                    if (paiementClientDetails.getMontantPaye() != null && !paiementClientDetails.getMontantPaye().equals(paiementClient.getMontantPaye())) {
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Le montant ne peut pas être modifié : annulez ce paiement puis enregistrez-en un nouveau");
+                    }
                     paiementClient.setDatePaie(paiementClientDetails.getDatePaie());
                     paiementClient.setReference(paiementClientDetails.getReference());
-                    paiementClient.setCommandeClient(paiementClientDetails.getCommandeClient());
-                    paiementClient.setReferenceCaisse(paiementClientDetails.getReferenceCaisse());
+                    // Commande et caisse inchangées : les soldes ont été calculés avec elles.
                     return ResponseEntity.ok(paiementClientService.save(paiementClient));
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -137,6 +145,9 @@ public class PaiementClientController {
 
         return paiementClientService.findById(id)
                 .map(paiementClient -> {
+                    if (!Boolean.TRUE.equals(paiementClient.getAnnule())) {
+                        throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Annulez d'abord le paiement : la caisse et la commande doivent être remises à jour");
+                    }
                     paiementClientService.deleteById(id);
                     return ResponseEntity.ok().<Void>build();
                 })
@@ -156,7 +167,8 @@ public class PaiementClientController {
             return ResponseEntity.status(403).build();
         }
 
-        java.util.Optional<PaiementClient> opt = paiementClientService.findById(id);
+        // Verrou : deux annulations simultanées ne doivent pas débiter deux fois la caisse.
+        java.util.Optional<PaiementClient> opt = paiementClientRepository.findByIdForUpdate(id);
         if (opt.isEmpty()) return ResponseEntity.notFound().build();
         PaiementClient paiement = opt.get();
         if (paiement.getAnnule() != null && paiement.getAnnule()) {
@@ -184,7 +196,12 @@ public class PaiementClientController {
                 String refC = paiement.getReferenceCaisse();
                 Integer montant = paiement.getMontantPaye() != null ? paiement.getMontantPaye() : 0;
                 if (refC != null && !refC.trim().isEmpty()) {
-                    java.util.Optional<com.smboutique.api.model.Caisse> maybeC = caisseRepository.findByReference(refC);
+                    Long caisseBoutiqueId = paiement.getCommandeClient() != null && paiement.getCommandeClient().getBoutique() != null ? paiement.getCommandeClient().getBoutique().getId() : null;
+                    java.util.Optional<com.smboutique.api.model.Caisse> maybeC = caisseRepository.findFirstByReferenceAndBoutiqueIdOrderByIdDesc(refC, caisseBoutiqueId);
+                    if (maybeC.isEmpty()) {
+                        com.smboutique.api.util.TxUtils.annulerTransaction();
+                        return ResponseEntity.status(409).body(java.util.Map.of("error", "Annulation impossible : caisse du paiement introuvable"));
+                    }
                     java.util.Optional<com.smboutique.api.model.Caisse> locked = maybeC.flatMap(c -> c.getId() != null ? caisseRepository.findByIdForUpdate(c.getId()) : java.util.Optional.empty());
                     if (locked.isPresent()) {
                         com.smboutique.api.model.Caisse caisse = locked.get();
@@ -228,11 +245,13 @@ public class PaiementClientController {
                     }
                 }
             } catch (Exception exx) {
-                // ignore caisse revert errors
+                // Ne pas annuler le paiement sans remettre la caisse à jour.
+                throw new IllegalStateException("Mise à jour de la caisse impossible", exx);
             }
 
             return ResponseEntity.ok(java.util.Map.of("id", paiement.getId(), "annule", true));
         } catch (Exception ex) {
+            com.smboutique.api.util.TxUtils.annulerTransaction();
             return ResponseEntity.status(500).body(java.util.Map.of("error", "Internal server error"));
         }
     }

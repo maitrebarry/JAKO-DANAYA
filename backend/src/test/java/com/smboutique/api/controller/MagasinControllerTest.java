@@ -37,6 +37,9 @@ public class MagasinControllerTest {
     @Mock
     private com.smboutique.api.service.TransferService transferService;
 
+    @Mock
+    private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
+
     @InjectMocks
     private MagasinController magasinController;
 

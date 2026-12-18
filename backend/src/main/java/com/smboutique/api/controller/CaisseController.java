@@ -44,7 +44,9 @@ public class CaisseController {
 
     @GetMapping
     public List<Caisse> getAllCaisses() {
-        return caisseService.findAll();
+        com.smboutique.api.model.Utilisateur current = getCurrentUser();
+        if (isSuperAdmin(current)) return caisseService.findAll();
+        return caisseRepository.findAllByBoutiqueId(com.smboutique.api.security.BoutiqueAccess.scope(current, null));
     }
 
     @GetMapping("/{id}")
@@ -64,6 +66,7 @@ public class CaisseController {
             }
             if (caisse.getBoutique() == null || caisse.getBoutique().getId() == null) return ResponseEntity.badRequest().build();
             Long bid = caisse.getBoutique().getId();
+            if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, bid)) return ResponseEntity.status(403).build();
 
             // Enforce at most one OUVERTE caisse per boutique: a stale/racy client (double
             // submit, multiple tabs) must not be able to open a second register — new sales

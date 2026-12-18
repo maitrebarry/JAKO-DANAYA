@@ -3,7 +3,6 @@ package com.smboutique.api.controller;
 import com.smboutique.api.model.Magasin;
 import com.smboutique.api.model.Produit;
 import com.smboutique.api.model.Stock;
-import com.smboutique.api.model.Utilisateur;
 import com.smboutique.api.service.ProduitService;
 import com.smboutique.api.service.StockService;
 import com.smboutique.api.repository.MagasinRepository;
@@ -48,6 +47,8 @@ public class StockControllerAssignTest {
         com.smboutique.api.model.Permission p = new com.smboutique.api.model.Permission();
         p.setName("INVENTAIRE_CREER");
         u.setPermissions(new java.util.HashSet<>(java.util.List.of(p)));
+        com.smboutique.api.model.Boutique b = new com.smboutique.api.model.Boutique(); b.setId(1L);
+        u.setBoutique(b);
         when(utilisateurService.findByEmail("user")).thenReturn(Optional.of(u));
     }
 
@@ -59,6 +60,7 @@ public class StockControllerAssignTest {
 
         Produit p = new Produit(); p.setId(10L);
         Magasin m = new Magasin(); m.setId(20L);
+        com.smboutique.api.model.Boutique b = new com.smboutique.api.model.Boutique(); b.setId(1L); m.setBoutique(b);
 
         when(produitService.findById(10L)).thenReturn(Optional.of(p));
         when(magasinRepository.findById(20L)).thenReturn(Optional.of(m));

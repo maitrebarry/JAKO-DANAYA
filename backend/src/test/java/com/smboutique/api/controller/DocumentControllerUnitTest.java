@@ -8,7 +8,6 @@ import com.smboutique.api.repository.VenteRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.util.Optional;
 import static org.mockito.Mockito.*;

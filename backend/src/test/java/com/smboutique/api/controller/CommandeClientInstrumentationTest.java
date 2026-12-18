@@ -67,7 +67,8 @@ public class CommandeClientInstrumentationTest {
         user.setBoutique(boutique);
         Permission p1 = permissionRepository.findByName("PAIEMENT_CREER").orElseGet(() -> { Permission x = new Permission(); x.setName("PAIEMENT_CREER"); return permissionRepository.save(x); });
         Permission p2 = permissionRepository.findByName("COMMANDE_SUPPRIMER").orElseGet(() -> { Permission x = new Permission(); x.setName("COMMANDE_SUPPRIMER"); return permissionRepository.save(x); });
-        user.setPermissions(java.util.Set.of(p1, p2));
+        Permission p3 = permissionRepository.findByName("COMMANDE_CREER").orElseGet(() -> { Permission x = new Permission(); x.setName("COMMANDE_CREER"); return permissionRepository.save(x); });
+        user.setPermissions(java.util.Set.of(p1, p2, p3));
         user = utilisateurRepository.save(user);
 
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user.getEmail(), "na"));

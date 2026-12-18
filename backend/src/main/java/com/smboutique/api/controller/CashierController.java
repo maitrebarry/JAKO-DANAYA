@@ -18,22 +18,36 @@ public class CashierController {
 
     private final PaiementClientRepository paiementClientRepository;
 
-    public CashierController(PaiementClientRepository paiementClientRepository) {
+    private final com.smboutique.api.repository.UtilisateurRepository utilisateurRepository;
+
+    public CashierController(PaiementClientRepository paiementClientRepository,
+                             com.smboutique.api.repository.UtilisateurRepository utilisateurRepository) {
         this.paiementClientRepository = paiementClientRepository;
+        this.utilisateurRepository = utilisateurRepository;
+    }
+
+    /** Paiements non annulés de la boutique demandée ; hors superadmin, toujours la sienne. */
+    private List<PaiementClient> paiementsValides(Long shopId) {
+        org.springframework.security.core.Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        com.smboutique.api.model.Utilisateur user = auth == null || auth.getName() == null ? null
+                : utilisateurRepository.findByEmailIgnoreCase(auth.getName()).orElse(null);
+        Long scope = com.smboutique.api.security.BoutiqueAccess.scope(user, shopId);
+        List<PaiementClient> payments = scope == null ? paiementClientRepository.findAll() : paiementClientRepository.findByCommandeClientBoutiqueId(scope);
+        return payments.stream().filter(p -> !Boolean.TRUE.equals(p.getAnnule())).collect(Collectors.toList());
     }
 
     @GetMapping("/transactions")
     @PreAuthorize("hasAnyRole('SUPERADMIN','CASHIER','ADMINISTRATEUR','PROPRIETAIRE','MANAGER')")
     public List<PaymentDTO> transactions(@RequestParam(value = "shiftId", required = false) Long shiftId, @RequestParam(value = "shopId", required = false) Long shopId) {
         // If shopId provided, return payments for that shop via commandeClient relation
-        List<PaiementClient> payments = (shopId == null) ? paiementClientRepository.findAll() : paiementClientRepository.findByCommandeClientBoutiqueId(shopId);
-        return payments.stream().filter(p -> !Boolean.TRUE.equals(p.getAnnule())).map(p -> new PaymentDTO(p.getId(), p.getReference(), p.getMontantPaye(), p.getDatePaie(), "UNKNOWN")).collect(Collectors.toList());
+        List<PaiementClient> payments = paiementsValides(shopId);
+        return payments.stream().map(p -> new PaymentDTO(p.getId(), p.getReference(), p.getMontantPaye(), p.getDatePaie(), "UNKNOWN")).collect(Collectors.toList());
     }
 
     @GetMapping("/totals")
     @PreAuthorize("hasAnyRole('SUPERADMIN','CASHIER','ADMINISTRATEUR')")
     public Map<String, Integer> totals(@RequestParam(value = "shiftId", required = false) Long shiftId, @RequestParam(value = "shopId", required = false) Long shopId) {
-        List<PaiementClient> payments = (shopId == null) ? paiementClientRepository.findAll() : paiementClientRepository.findByCommandeClientBoutiqueId(shopId);
+        List<PaiementClient> payments = paiementsValides(shopId);
         // Grouping by dummy method (unknown) - use referenceCaisse if present
         Map<String, Integer> map = payments.stream().collect(Collectors.groupingBy(p -> p.getReferenceCaisse() == null ? "UNKNOWN" : p.getReferenceCaisse(), Collectors.summingInt(p -> p.getMontantPaye() == null ? 0 : p.getMontantPaye())));
         return map;

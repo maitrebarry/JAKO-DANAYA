@@ -6,7 +6,17 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name = "mouvement")
+@Table(name = "mouvement", indexes = {
+        @Index(name = "idx_mouvement_id_boutique_date_mov", columnList = "id_boutique, date_mov"),
+        @Index(name = "idx_mouvement_id_ligne_reception", columnList = "id_ligne_reception"),
+        @Index(name = "idx_mouvement_id_ligne_livraison", columnList = "id_ligne_livraison"),
+        @Index(name = "idx_mouvement_id_ligne_vente", columnList = "id_ligne_vente"),
+        @Index(name = "idx_mouvement_id_produit", columnList = "id_produit"),
+        @Index(name = "idx_mouvement_id_stock", columnList = "id_stock"),
+        @Index(name = "idx_mouvement_id_utilisateur", columnList = "id_utilisateur"),
+        @Index(name = "idx_mouvement_id_inventaire", columnList = "id_inventaire"),
+        @Index(name = "idx_mouvement_id_magasin", columnList = "id_magasin")
+})
 public class Mouvement {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

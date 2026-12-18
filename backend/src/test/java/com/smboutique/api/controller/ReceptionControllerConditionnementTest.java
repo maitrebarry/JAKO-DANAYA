@@ -47,12 +47,23 @@ public class ReceptionControllerConditionnementTest {
     @Mock
     private MouvementService mouvementService;
 
+    @Mock
+    private com.smboutique.api.repository.ProduitEmballageRepository produitEmballageRepository;
+
     @InjectMocks
     private com.smboutique.api.controller.CommandeFournisseurController commandeController;
 
     @BeforeEach
     public void setUp() {
         MockitoAnnotations.openMocks(this);
+        // Utilisateur de la boutique 10, autorisé à réceptionner
+        Boutique boutiqueUser = new Boutique(); boutiqueUser.setId(10L);
+        com.smboutique.api.model.Utilisateur receveur = new com.smboutique.api.model.Utilisateur();
+        receveur.setId(3L); receveur.setBoutique(boutiqueUser);
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("receveur", "na"));
+        when(utilisateurService.findByEmail("receveur")).thenReturn(Optional.of(receveur));
+        when(utilisateurService.hasPermission(receveur, "RECEPTION_CREER")).thenReturn(true);
     }
 
     @Test
@@ -74,7 +85,7 @@ public class ReceptionControllerConditionnementTest {
 
         when(commandeFournisseurService.findByIdAndBoutiqueId(1L, 10L)).thenReturn(Optional.of(cmd));
         when(ligneCommandeRepository.findById(50L)).thenReturn(Optional.of(lc));
-        when(stockRepository.findById(200L)).thenReturn(Optional.of(stock));
+        when(stockRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(stock));
         when(receptionService.save(any(Reception.class))).thenAnswer(inv -> {
             Reception r = inv.getArgument(0);
             r.setId(999L);
@@ -119,7 +130,7 @@ public class ReceptionControllerConditionnementTest {
 
         when(commandeFournisseurService.findByIdAndBoutiqueId(1L, 10L)).thenReturn(Optional.of(cmd));
         when(ligneCommandeRepository.findById(50L)).thenReturn(Optional.of(lc));
-        when(stockRepository.findById(200L)).thenReturn(Optional.of(stock));
+        when(stockRepository.findByIdForUpdate(200L)).thenReturn(Optional.of(stock));
 
         // Prepare request with negative quantiteConditionnement
         CommandeFournisseurController.ReceptionRequest req = new CommandeFournisseurController.ReceptionRequest();

@@ -6,7 +6,10 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
-@Table(name = "vente")
+@Table(name = "vente", indexes = {
+        @Index(name = "idx_vente_id_boutique_date_vente", columnList = "id_boutique, date_vente"),
+        @Index(name = "idx_vente_id_utilisateur", columnList = "id_utilisateur")
+})
 public class Vente {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -44,4 +47,10 @@ public class Vente {
     
     @Column(name = "monnaie_rembourse")
     private Integer monnaieRembourse;
+
+    /** Montant réellement payé par le client : après remise. */
+    public Long montantEncaisse() {
+        Integer montant = netAPayer != null ? netAPayer : montantTotal;
+        return montant == null ? 0L : montant.longValue();
+    }
 }

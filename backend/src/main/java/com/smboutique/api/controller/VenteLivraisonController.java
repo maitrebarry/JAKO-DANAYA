@@ -58,7 +58,7 @@ public class VenteLivraisonController {
 
     private boolean hasPermission(Utilisateur user, String permissionName) {
         if (user == null) return false;
-        return user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName));
+        return (user.getPermissions() != null && user.getPermissions().stream().anyMatch(p -> p.getName().equals(permissionName))) || utilisateurService.hasPermission(user, permissionName);
     }
 
     public static class LivraisonLineRequest {
@@ -128,6 +128,9 @@ public class VenteLivraisonController {
                             : (lc.getProduit() != null && lc.getProduit().getNombreUnitesParConditionnement() != null ? lc.getProduit().getNombreUnitesParConditionnement() : 1);
                     requestedUnits = lr.quantiteConditionnement * mul;
                 }
+                if (com.smboutique.api.security.BoutiqueAccess.isForeign(stock, user.getBoutique() != null ? user.getBoutique().getId() : null)) {
+                    throw new RuntimeException("Stock hors boutique utilisateur");
+                }
                 if (available < requestedUnits) {
                     throw new RuntimeException("Stock insuffisant pour le produit " + lc.getProduit().getId());
                 }
@@ -191,12 +194,17 @@ public class VenteLivraisonController {
 
                 // update qte_livre on ligne vente
                 Integer qteLivreActuelle = lc.getQuantiteLivre() != null ? lc.getQuantiteLivre() : 0;
+                // Une vente en espèces est déjà sortie du stock : ne jamais livrer plus que la quantité vendue.
+                if (lc.getQuantite() != null && qteLivreActuelle + qtyUnits > lc.getQuantite()) {
+                    throw new RuntimeException("Quantité livrée supérieure à la quantité vendue");
+                }
                 lc.setQuantiteLivre(qteLivreActuelle + qtyUnits);
                 ligneVenteService.save(lc);
 
                 // create mouvement (SORTIE)
                 Mouvement mv = new Mouvement();
                 mv.setLigneVente(lc);
+                mv.setLigneLivraison(ligneLivraison);
                 mv.setProduit(lc.getProduit());
                 mv.setQuantite(qtyUnits);
                 mv.setTypeMouvement("SORTIE");
