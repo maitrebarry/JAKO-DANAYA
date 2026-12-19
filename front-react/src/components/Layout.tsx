@@ -16,10 +16,40 @@ interface LayoutProps {
   children: ReactNode;
 }
 
+/** Écran moyen, ou grande tablette tactile en paysage (1280 à 1366 px). Un ordinateur garde le menu complet. */
+const estTablette = () => {
+  if (typeof window === 'undefined' || window.innerWidth < 768) return false;
+  return window.innerWidth < 1200 || (window.innerWidth < 1400 && !!window.matchMedia?.('(pointer: coarse)').matches);
+};
+
 const Layout = ({ children }: LayoutProps) => {
   // Responsive states
   const [isMobile, setIsMobile] = React.useState<boolean>(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [sidebarOpen, setSidebarOpen] = React.useState<boolean>(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
+
+  // Tablette : menu réduit à ses icônes, sauf si la personne choisit de le garder ouvert.
+  const [isTablette, setIsTablette] = React.useState<boolean>(() => estTablette());
+  const [menuGardeOuvert, setMenuGardeOuvert] = React.useState<boolean>(() => localStorage.getItem('menu_tablette') === 'ouvert');
+  const [menuOuvertUnInstant, setMenuOuvertUnInstant] = React.useState(false);
+  const menuReduit = isTablette && !menuGardeOuvert && !menuOuvertUnInstant;
+
+  React.useLayoutEffect(() => {
+    document.documentElement.classList.toggle('menu-reduit', menuReduit);
+    if (menuReduit) {
+      // Sous-menus refermés : le prochain appui sur une icône ouvre bien le sien.
+      document.querySelectorAll('#sidebar-nav .collapse.show').forEach(sousMenu => {
+        sousMenu.classList.remove('show');
+        document.querySelector(`[data-bs-target="#${sousMenu.id}"]`)?.setAttribute('aria-expanded', 'false');
+      });
+    }
+    return () => document.documentElement.classList.remove('menu-reduit');
+  }, [menuReduit]);
+
+  const basculerMenuTablette = () => {
+    localStorage.setItem('menu_tablette', menuReduit ? 'ouvert' : 'reduit');
+    setMenuGardeOuvert(menuReduit);
+    setMenuOuvertUnInstant(false);
+  };
 
   // Sync on resize: update isMobile and ensure sensible sidebar default
   React.useEffect(() => {
@@ -27,6 +57,7 @@ const Layout = ({ children }: LayoutProps) => {
       try {
         const mobile = window.innerWidth < 768;
         setIsMobile(mobile);
+        setIsTablette(estTablette());
         // keep sidebar open on desktop, closed on mobile by default
         setSidebarOpen(!mobile);
       } catch (e) {}
@@ -331,7 +362,15 @@ const Layout = ({ children }: LayoutProps) => {
 
   return (
     <div className="wrapper">
-      <Sidebar isOpen={sidebarOpen} isMobile={isMobile} closeSidebar={closeSidebar} />
+      <Sidebar
+        isOpen={sidebarOpen}
+        isMobile={isMobile}
+        closeSidebar={closeSidebar}
+        isTablette={isTablette}
+        menuReduit={menuReduit}
+        basculerMenu={basculerMenuTablette}
+        ouvrirUnInstant={setMenuOuvertUnInstant}
+      />
       <Topbar toggleSidebar={toggleSidebar} isMobile={isMobile} sidebarOpen={sidebarOpen} />
       {user && isOwner && <StockNotifications />}
 
@@ -646,7 +685,17 @@ const Topbar = ({ toggleSidebar, isMobile, sidebarOpen }: { toggleSidebar?: () =
   );
 };
 
-const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {} }: { isOpen?: boolean, isMobile?: boolean, closeSidebar?: () => void }) => {
+interface SidebarProps {
+  isOpen?: boolean;
+  isMobile?: boolean;
+  closeSidebar?: () => void;
+  isTablette?: boolean;
+  menuReduit?: boolean;
+  basculerMenu?: () => void;
+  ouvrirUnInstant?: (ouvert: boolean) => void;
+}
+
+const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {}, isTablette = false, menuReduit = false, basculerMenu, ouvrirUnInstant }: SidebarProps) => {
   const { permissions, user, roles = [], logout } = useUser();
   const navigate = useNavigate();
 
@@ -704,6 +753,17 @@ const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {} }: {
         </span>
         <span className="sidenav-brand-caption">Gestion commerciale</span>
       </div>
+      {isTablette && (
+        <button
+          type="button"
+          className="menu-bascule"
+          onClick={basculerMenu}
+          aria-label={menuReduit ? 'Ouvrir le menu' : 'Réduire le menu'}
+          aria-expanded={!menuReduit}
+        >
+          <i className={`ti ${menuReduit ? 'ti-chevron-right' : 'ti-chevron-left'}`}></i>
+        </button>
+      )}
       <div className="scrollbar" data-simplebar>
         <ul
           className="side-nav"
@@ -715,6 +775,8 @@ const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {} }: {
                 // close when navigating on mobile (but not when toggling submenu)
                 closeSidebar();
               }
+              // Tablette : une icône à sous-menu ouvre le menu, choisir une page le réduit de nouveau.
+              if (a && isTablette) ouvrirUnInstant?.(a.hasAttribute('data-bs-toggle'));
             } catch (ex) {}
           }}
         >
@@ -856,10 +918,10 @@ const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {} }: {
           )}
           {can.venteEspece && (
           <li className="side-nav-item">
-            <a href="#" className="side-nav-link">
+            <Link to="/ventes/espece" className="side-nav-link">
               <span className="menu-icon"><i className="ti ti-cash"></i></span>
-              <span className="menu-text"><Link to="/ventes/espece" className="side-nav-link" style={{ color: 'inherit', textDecoration: 'none' }}>Vente en Espèce</Link></span>
-            </a>
+              <span className="menu-text">Vente en Espèce</span>
+            </Link>
           </li>
           )}
           {can.venteCredit && (

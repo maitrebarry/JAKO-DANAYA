@@ -1181,10 +1181,10 @@ const RoleBasedDashboard: React.FC = () => {
     if (widgetCount === 1) return 'col-12';
     if (widgetCount === 2) return 'col-md-6';
     if (widgetCount === 3) return 'col-md-4';
-    if (widgetCount === 4) return 'col-md-3';
+    if (widgetCount === 4) return 'col-md-6 col-lg-3';
     if (widgetCount === 5) return 'col-md-4'; // 5 widgets: 3 en première ligne, 2 en deuxième
     if (widgetCount === 6) return 'col-md-4';
-    if (widgetCount >= 7) return 'col-md-3'; // Pour 7+ widgets, utiliser col-3 pour un maximum de 4 par ligne
+    if (widgetCount >= 7) return 'col-md-6 col-lg-3'; // Pour 7+ widgets, utiliser col-3 pour un maximum de 4 par ligne
 
     return 'col-md-6'; // Par défaut
   };

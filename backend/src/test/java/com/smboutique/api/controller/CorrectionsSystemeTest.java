@@ -75,6 +75,12 @@ class CorrectionsSystemeTest {
     // ---------- cloisonnement et sécurité
 
     @Test
+    void profilSansConnexion_repond401() throws Exception {
+        mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer perime")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void donneesDUneAutreBoutique_inaccessibles() throws Exception {
         long vente = vendre(2, 0);
         long commande = commanderClient(3);

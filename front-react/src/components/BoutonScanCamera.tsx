@@ -11,28 +11,49 @@ interface Props {
 const PAUSE_MEME_CODE = 1500;
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 
+const CADRE = { part: 0.8, largeur: 420, hauteur: 140 };
+const LARGEUR_LUE = 1100;
+
 type Lecture = (video: HTMLVideoElement) => Promise<string | undefined>;
 
-/** Lecteur intégré au navigateur (Android), sinon lecteur téléchargé à ce moment-là (iPhone, ordinateur). */
+/** Notre lecteur, téléchargé à l'ouverture de la caméra. */
+async function chargerLecteur(): Promise<Lecture> {
+  const { lireCodeBarres } = await import('../utils/lireCodeBarres');
+  const image = document.createElement('canvas');
+  let precedent: string | undefined;
+  return async (video) => {
+    // Partie de l'image réellement visible à l'écran (object-fit: cover).
+    const { videoWidth, videoHeight, clientWidth, clientHeight } = video;
+    const affichage = Math.max(clientWidth / videoWidth, clientHeight / videoHeight) || 1;
+    const l = Math.min(videoWidth, clientWidth / affichage);
+    const h = Math.min(videoHeight, clientHeight / affichage);
+    const reduction = Math.min(1, LARGEUR_LUE / Math.max(l, h));
+    image.width = Math.round(l * reduction);
+    image.height = Math.round(h * reduction);
+    const dessin = image.getContext('2d', { willReadFrequently: true });
+    if (!dessin) return undefined;
+    dessin.drawImage(video, (videoWidth - l) / 2, (videoHeight - h) / 2, l, h, 0, 0, image.width, image.height);
+    const { data } = dessin.getImageData(0, 0, image.width, image.height);
+    const gris = new Uint8ClampedArray(image.width * image.height);
+    for (let i = 0; i < gris.length; i++) gris[i] = (data[4 * i] * 306 + data[4 * i + 1] * 601 + data[4 * i + 2] * 117) >> 10;
+
+    const lu = lireCodeBarres(gris, image.width, image.height, (CADRE.hauteur / affichage) * reduction);
+    if (!lu) return undefined;
+    // Un code à moitié visible peut donner un faux numéro : il faut lire deux fois le même.
+    const confirme = lu === precedent;
+    precedent = lu;
+    return confirme ? lu : undefined;
+  };
+}
+
+/** Lecteur intégré au navigateur (Android) d'abord, complété par le nôtre (seul sur iPhone et ordinateur). */
 async function choisirLecteur(): Promise<Lecture> {
   const Detecteur = (window as any).BarcodeDetector;
   const connus: string[] = Detecteur ? await Detecteur.getSupportedFormats().catch(() => []) : [];
-  if (connus.includes('ean_13')) {
-    const detecteur = new Detecteur({ formats: FORMATS.filter(f => connus.includes(f)) });
-    return async (video) => (await detecteur.detect(video))[0]?.rawValue;
-  }
-  const [{ BrowserMultiFormatOneDReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([import('@zxing/browser'), import('@zxing/library')]);
-  const lecteur = new BrowserMultiFormatOneDReader(new Map<any, any>([
-    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF]],
-    [DecodeHintType.TRY_HARDER, true],
-  ]));
-  const image = document.createElement('canvas');
-  return async (video) => {
-    image.width = video.videoWidth;
-    image.height = video.videoHeight;
-    image.getContext('2d', { willReadFrequently: true })?.drawImage(video, 0, 0);
-    return lecteur.decodeFromCanvas(image).getText();
-  };
+  if (!connus.includes('ean_13')) return chargerLecteur();
+  const detecteur = new Detecteur({ formats: FORMATS.filter(f => connus.includes(f)) });
+  const notre = chargerLecteur().catch(() => undefined);
+  return async (video) => (await detecteur.detect(video).catch(() => []))[0]?.rawValue ?? (await notre)?.(video);
 }
 
 /** Appelle onCode à chaque image où un code est lu. Renvoie la fonction d'arrêt. */
@@ -102,7 +123,7 @@ const Camera: React.FC<Props & { fermer: () => void }> = ({ onScan, unSeul, ferm
           ? <p className="text-white text-center p-4 fs-5 mb-0">{erreur}</p>
           : <>
               <video ref={video} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              <div style={{ position: 'absolute', width: 'min(80%, 420px)', height: 140, border: '3px solid #fff', borderRadius: 12 }} />
+              <div style={{ position: 'absolute', width: `min(${CADRE.part * 100}%, ${CADRE.largeur}px)`, height: CADRE.hauteur, border: '3px solid #fff', borderRadius: 12 }} />
             </>}
       </div>
       <div className="p-3 text-center">

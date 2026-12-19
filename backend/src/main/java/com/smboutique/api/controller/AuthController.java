@@ -345,7 +345,8 @@ public class AuthController {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String email = authentication.getName();
         return utilisateurRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentification requise"));
     }
 
     private Map<String, Object> buildProfileResponse(Utilisateur utilisateur) {
