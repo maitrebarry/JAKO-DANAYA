@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useUser } from '../contexts/UserContext';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
@@ -455,20 +456,7 @@ const Historique: React.FC = () => {
   return (
     <div className="container-fluid historique-page">
       {/* Breadcrumb styled like Produit */}
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Historique</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">Réceptions & Paiements</li>
-            </ol>
-          </nav>
-        </div>
-        <div className="ms-auto">
-          <div className="btn-group" />
-        </div>
-      </div>
+      <EnTetePage retour="/dashboard" libelleRetour="Accueil" titre="Historique des réceptions et paiements" />
 
       <hr />
 
@@ -535,71 +523,31 @@ const Historique: React.FC = () => {
                         <td>{item.annule ? (item.annuleParNom || (item.annulePar != null ? String(item.annulePar) : '-')) : '-'}</td>
                       ) : (
                         <td>
-                          {/* Unified operations: Aperçu, PDF Paiement, PDF Réception, Annulation */}
-                          {/* Aperçu : seulement pour les réceptions — suppression de l'aperçu de commande dans l'historique */}
-                          {/* {item.type === 'RECEPTION' && (
-                            <a className="btn btn-sm btn-outline-primary me-1" href={`/receptions/${item.id}`} title="Aperçu"><i className="ri-eye-line"></i></a>
-                          )} */}
-
-                          {/* PDF Paiement (enabled for PAIEMENT rows) */}
-                          <button
-                            className={`btn btn-sm me-1 ${item.type === 'PAIEMENT' ? 'btn-outline-success' : 'btn-outline-secondary disabled'}`}
-                            title={item.type === 'PAIEMENT' ? 'PDF Paiement' : 'PDF Paiement (non applicable)'}
-                            onClick={() => { if (item.type === 'PAIEMENT') generatePdfForPaiement(item.id); }}
-                          >
-                            <i className="ri-wallet-2-line"></i>
-                          </button>
-
-                          {/* PDF Réception (always enabled) */}
-                          <button
-                            className={`btn btn-sm me-1 btn-outline-info`}
-                            title={'PDF Réception'}
-                            onClick={() => {
-                              if (item.type === 'RECEPTION') {
-                                generatePdfForReception(item.id);
-                              } else if (item.type === 'PAIEMENT' && item.referenceCommandeId) {
-                                // open last reception for this commande
-                                (async () => {
-                                  try {
-                                    Swal.fire({ title: 'Téléchargement...', didOpen: () => Swal.showLoading() });
-                                    const token = localStorage.getItem('smb_token');
-                                    const res = await fetch(`${API}/receptions/commande/${item.referenceCommandeId}/last/pdf`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-                                    if (!res.ok) throw new Error('Aucune réception trouvée pour cette commande');
-                                    const blob = await res.blob();
-                                    const url = URL.createObjectURL(blob);
-                                    window.open(url, '_blank');
-                                    Swal.close();
-                                  } catch (e: any) {
-                                    Swal.close();
-                                    Swal.fire('Erreur', e.message || 'Erreur téléchargement PDF', 'error');
-                                  }
-                                })();
-                              } else {
-                                Swal.fire('Info', "Aucune réception liée à cet élément", 'info');
-                              }
-                            }}
-                          >
-                            <i className="ri-truck-line"></i>
-                          </button>
+                          {(item.type === 'PAIEMENT' || item.type === 'RECEPTION') && (
+                            <button
+                              className="btn btn-sm btn-outline-success me-1"
+                              onClick={() => item.type === 'PAIEMENT' ? generatePdfForPaiement(item.id) : generatePdfForReception(item.id)}
+                            >
+                              <i className="ri-printer-line"></i> Imprimer
+                            </button>
+                          )}
 
                           {/* Annulation (cancel) - replaces supprimer */}
                           {item.type === 'PAIEMENT' && canAnnulerPaiement && (
                             <button
                               className="btn btn-sm btn-outline-danger"
-                              title="Annuler"
                               onClick={() => handleDeletePaiement(item.id)}
                             >
-                              <i className="ri-close-line"></i>
+                              <i className="ri-close-line"></i> Annuler
                             </button>
                           )}
 
                           {item.type !== 'PAIEMENT' && canAnnulerReception && (
                             <button
                               className="btn btn-sm btn-outline-danger"
-                              title="Annuler"
                               onClick={() => handleCancelReception(item.id)}
                             >
-                              <i className="ri-close-line"></i>
+                              <i className="ri-close-line"></i> Annuler
                             </button>
                           )}
                         </td>

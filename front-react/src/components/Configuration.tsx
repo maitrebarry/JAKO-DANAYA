@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useUser } from '../contexts/UserContext';
 import ConfigurationMarges from './ConfigurationMarges';
+import ModeleFacture from './ModeleFacture';
 import Swal from 'sweetalert2';
 import useHasPermission from '../contexts/useHasPermission';
 import RequirePermission from './RequirePermission';
@@ -44,6 +45,8 @@ const Configuration = () => {
         );
       case 'marges':
         return <ConfigurationMarges />;
+      case 'modele-facture':
+        return <ModeleFacture />;
       case 'abonnement-tarifs':
         return <ConfigurationAbonnementTarifs />;
       default:
@@ -59,7 +62,7 @@ const Configuration = () => {
         }
       `}</style>
       <div className="row">
-        <div className="col-3">
+        <div className="col-12 col-md-3">
           <div className="card">
             <div className="card-header d-flex justify-content-between align-items-center bg-primary text-white">
               <h6>MENU de Configuration</h6>
@@ -123,6 +126,14 @@ const Configuration = () => {
               >
                 Marges (configuration)
               </a>
+              <a
+                href="#"
+                className={`list-group-item list-group-item-action ${selectedSub === 'modele-facture' ? 'active' : ''}`}
+                style={{ cursor: 'pointer' }}
+                onClick={(e) => { e.preventDefault(); setSelectedSub('modele-facture'); }}
+              >
+                Modèle de facture
+              </a>
               {isSuperAdmin && (
                 <a
                   href="#"
@@ -136,13 +147,16 @@ const Configuration = () => {
             </div>
           </div>
         </div>
-        <div className="col-9">
+        <div className="col-12 col-md-9">
           {renderContent()}
         </div>
       </div>
     </>
   );
 };
+
+// Même règle que le serveur à la connexion : les anciens comptes ont le statut « on ».
+const estActif = (statut?: string) => ['ACTIF', 'ON', 'ACTIVE', 'TRUE', '1'].includes(String(statut || '').toUpperCase());
 
 const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number) => void }) => {
   const [users, setUsers] = useState<any[]>([]);
@@ -166,7 +180,8 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
 
   const { roles: sessionRoles, currentBoutique, user: currentUser } = useUser();
   const normalizedRoles = sessionRoles.map(r => (r || '').replace(/^ROLE_/i, '').toUpperCase());
-  const isAdminOrProprio = normalizedRoles.some(r => ['ADMINISTRATEUR', 'PROPRIETAIRE', 'SUPERADMIN'].includes(r));
+  const estAdmin = [...normalizedRoles, ((currentUser as any)?.typeUtilisateur || '').toUpperCase()].some(r => OWNER_TIER_TYPES.includes(r));
+  const isAdminOrProprio = estAdmin || normalizedRoles.includes('SUPERADMIN');
   const isSuperAdmin = normalizedRoles.includes('SUPERADMIN') || (currentUser as any)?.typeUtilisateur === 'SUPERADMIN';
 
   const [formData, setFormData] = useState({
@@ -212,7 +227,7 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
   const forbiddenTypes = new Set<string>();
   if (normalizedRoles.includes('SUPERADMIN')) {
     forbiddenTypes.add('SUPERADMIN');
-  } else if (normalizedRoles.includes('ADMINISTRATEUR')) {
+  } else if (estAdmin) {
     forbiddenTypes.add('SUPERADMIN');
     forbiddenTypes.add('ADMINISTRATEUR');
   } else if (normalizedRoles.includes('GERANT_BOUTIQUE')) {
@@ -344,9 +359,12 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
     });
   };
 
+  // Un superadmin n'est rattaché à aucune boutique.
+  const sansBoutique = formData.typeUtilisateur === 'SUPERADMIN';
+
   const handleCreateOrUpdate = async () => {
     // Validation
-    if (!formData.nom.trim() || !formData.email.trim() || !formData.boutiqueId) {
+    if (!formData.nom.trim() || !formData.email.trim() || (!formData.boutiqueId && !sansBoutique)) {
       setMessage('Nom, email et boutique sont obligatoires.');
       return;
     }
@@ -392,9 +410,8 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
         adresse: formData.adresse,
         typeUtilisateur: formData.typeUtilisateur,
         statut: formData.statut,
-        boutique: { id: Number(formData.boutiqueId) },
-        roles: formData.roleIds.map(id => ({ id: Number(id) })),
-        permissions: []
+        boutique: formData.boutiqueId ? { id: Number(formData.boutiqueId) } : null,
+        roles: formData.roleIds.map(id => ({ id: Number(id) }))
       };
       
       if (formData.motDePasse.trim()) {
@@ -511,7 +528,7 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
       await Swal.fire('Action interdite', "Vous ne pouvez pas activer/désactiver votre propre compte.", 'warning');
       return;
     }
-    const target = user.statut === 'ACTIF' ? 'INACTIF' : 'ACTIF';
+    const target = estActif(user.statut) ? 'INACTIF' : 'ACTIF';
     const result = await Swal.fire({
       title: `${target === 'ACTIF' ? 'Activer' : 'Désactiver'} l'utilisateur ?`,
       text: `Voulez-vous ${target === 'ACTIF' ? 'activer' : 'désactiver'} ${user.email || user.nom || ''} ?`,
@@ -573,7 +590,7 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
       contact: user.contact || '',
       adresse: user.adresse || '',
       typeUtilisateur: user.typeUtilisateur || 'GERANT_BOUTIQUE',
-      statut: user.statut || 'ACTIF',
+      statut: estActif(user.statut) ? 'ACTIF' : 'INACTIF',
       boutiqueId: user.boutique?.id ? String(user.boutique.id) : '',
       roleIds: user.roles ? user.roles.map((role: any) => String(role.id)) : []
     });
@@ -710,17 +727,16 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
                       </td>
                       <td>
                         <div className="d-flex align-items-center">
-                          <span className={`badge ${user.statut === 'ACTIF' ? 'bg-success' : 'bg-danger'}`}>
-                            {user.statut}
+                          <span className={`badge ${estActif(user.statut) ? 'bg-success' : 'bg-danger'}`}>
+                            {estActif(user.statut) ? 'ACTIF' : 'INACTIF'}
                           </span>
                           {canToggleUser && currentUser?.id !== user.id && (
                             <button
-                              className="btn btn-sm btn-outline-secondary ms-2"
-                              title={user.statut === 'ACTIF' ? 'Désactiver' : 'Activer'}
+                              className={`btn btn-sm ms-2 text-nowrap ${estActif(user.statut) ? 'btn-outline-danger' : 'btn-outline-success'}`}
                               onClick={() => handleToggleStatus(user)}
                               disabled={togglingUserId === user.id}
                             >
-                              <i className={`ti ${user.statut === 'ACTIF' ? 'ti-power' : 'ti-power-off'} fs-5`}></i>
+                              <i className="ti ti-power me-1"></i>{estActif(user.statut) ? 'Désactiver' : 'Activer'}
                             </button>
                           )}
                         </div>
@@ -821,9 +837,10 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
 
               <div className="row">
                 <div className="col-md-6 mb-3">
-                  <label className="form-label">Boutique *</label>
+                  <label className="form-label">Boutique {sansBoutique ? '(aucune pour un superadmin)' : '*'}</label>
                   <select
                     className="form-control"
+                    disabled={sansBoutique}
                     value={formData.boutiqueId}
                     onChange={(e) => setFormData({ ...formData, boutiqueId: e.target.value })}
                     required
@@ -1656,7 +1673,7 @@ const Unite = () => {
       id: null,
       libelle: '',
       symbole: '',
-      boutiqueId: isSuperAdmin ? '' : (currentBoutique?.id?.toString() || '')
+      boutiqueId: currentBoutique?.id?.toString() || ''
     });
   };
 
@@ -2365,6 +2382,8 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
   const [permissions, setPermissions] = useState<any[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [selectedUserPermissions, setSelectedUserPermissions] = useState<Set<number>>(new Set());
+  // Permissions incluses dans le rôle : toujours actives, impossibles à retirer ici.
+  const [parRole, setParRole] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -2498,6 +2517,7 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
       
       const data = await response.json();
       setSelectedUserPermissions(new Set(data.map((p: any) => p.id)));
+      setParRole(new Set(data.filter((p: any) => p.parRole).map((p: any) => p.id)));
     } catch (err: any) {
       setError(err.message || 'Erreur inconnue');
     }
@@ -2597,7 +2617,7 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
   const deselectAllVisible = () => {
     setSelectedUserPermissions(prev => {
       const next = new Set(prev);
-      Object.values(visiblePermissionsByModule).forEach(arr => arr.forEach(p => next.delete(p.id)));
+      Object.values(visiblePermissionsByModule).forEach(arr => arr.forEach(p => { if (!parRole.has(p.id)) next.delete(p.id); }));
       return next;
     });
   };
@@ -2626,7 +2646,7 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
       (permissionsByModule[module] || []).forEach((p: any) => {
         if (checked) {
           next.add(p.id);
-        } else {
+        } else if (!parRole.has(p.id)) {
           next.delete(p.id);
         }
       });
@@ -2698,7 +2718,7 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
   // Precompute permissions content (helps keep JSX tidy and avoids nested ternaries inline)
   const permissionsContent = !selectedUserId ? (
     <div className="text-center text-muted py-5">
-      <i className="fas fa-user-lock fa-2x mb-2"></i>
+      <i className="ti ti-lock fs-1 mb-2"></i>
       <p className="mb-0">Sélectionnez un utilisateur pour gérer ses permissions</p>
     </div>
   ) : (
@@ -2742,13 +2762,17 @@ const AssignerPermissions = ({ initialUserId, onInitialUserConsumed }: { initial
                           type="checkbox"
                           className="form-check-input"
                           checked={isChecked}
+                          disabled={parRole.has(permission.id)}
                           onChange={() => togglePermission(permission.id)}
                         />
                       </td>
                       <td style={{ width: '160px' }} className="text-uppercase small fw-bold">
                         {action}
                       </td>
-                      <td className="small">{permission.description || '—'}</td>
+                      <td className="small">
+                        {permission.description || '—'}
+                        {parRole.has(permission.id) && <span className="text-muted"> (incluse dans son rôle)</span>}
+                      </td>
                     </tr>
                   );
                 })}

@@ -542,9 +542,6 @@ public class DataInitializer implements CommandLineRunner {
 
         if (utilisateurRepository.findByEmailIgnoreCase(defaultEmail).isEmpty()) {
             logger.info("Superadmin not found, creating...");
-            Boutique boutique = boutiqueRepository.findAll().get(0);
-            logger.debug("Retrieved boutique: {}", boutique.getNom());
-            
             Role superAdminRole = roleRepository.findByName("SUPERADMIN").orElseThrow();
             logger.debug("Retrieved SUPERADMIN role with {} permissions", superAdminRole.getPermissions().size());
 
@@ -556,7 +553,6 @@ public class DataInitializer implements CommandLineRunner {
             superAdmin.setMotDePasse(passwordEncoder.encode("superadmin123"));
             superAdmin.setTypeUtilisateur("SUPERADMIN");
             superAdmin.setStatut("on");
-            superAdmin.setBoutique(boutique);
             superAdmin.setRoles(Set.of(superAdminRole));
 
             // Assign all permissions explicitly to the superadmin user so utilisateur_permissions is populated

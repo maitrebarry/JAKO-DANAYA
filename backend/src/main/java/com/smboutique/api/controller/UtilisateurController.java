@@ -50,13 +50,12 @@ public class UtilisateurController {
     private com.smboutique.api.service.BoutiquePurgeService boutiquePurgeService;
 
     // Rôles pour lesquels toutes les permissions sont accordées par défaut à la création,
-    // à l'exception de celles listées dans DEFAULT_FULL_ACCESS_EXCLUSIONS.
+    // à l'exception de celles réservées au superadmin.
     private static final java.util.Set<String> DEFAULT_FULL_ACCESS_ROLE_TYPES =
             new java.util.HashSet<>(java.util.Arrays.asList("PROPRIETAIRE", "ADMINISTRATEUR"));
 
     private static final java.util.Set<String> DEFAULT_FULL_ACCESS_EXCLUSIONS =
-            new java.util.HashSet<>(java.util.Arrays.asList(
-                    "BOUTIQUE_CREER", "BOUTIQUE_SUPPRIMER", "VENTE_EMPLACEMENT_MODIFIER"));
+            com.smboutique.api.security.Delegation.RESERVEES_SUPERADMIN;
 
     private Utilisateur getCurrentUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -91,7 +90,7 @@ public class UtilisateurController {
             return forbidden;
         }
         boolean isSuper = isSuperAdmin(current);
-        boolean isAdmin = current.getRoles() != null && current.getRoles().stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r.getName()));
+        boolean isAdmin = com.smboutique.api.security.Delegation.estAdministrateur(current);
         boolean isManager = current.getRoles() != null && current.getRoles().stream().anyMatch(r -> "MANAGER".equalsIgnoreCase(r.getName()));
         if (isSuper) {
             forbidden.add("SUPERADMIN");
@@ -130,7 +129,9 @@ public class UtilisateurController {
         if (isSuperAdmin(current)) {
             users = utilisateurService.findAll();
         } else if (current.getBoutique() != null) {
-            users = utilisateurService.findAllByBoutiqueId(current.getBoutique().getId());
+            // Le superadmin n'appartient à aucune boutique : un administrateur n'a pas à le voir.
+            users = utilisateurService.findAllByBoutiqueId(current.getBoutique().getId()).stream()
+                    .filter(u -> !isSuperAdmin(u)).toList();
         } else {
             users = List.of();
         }
@@ -156,7 +157,7 @@ public class UtilisateurController {
         dto.put("statut", u.getStatut());
         dto.put("creeParId", u.getCreeParId());
 
-        if (u.getBoutique() != null) {
+        if (u.getBoutique() != null && !isSuperAdmin(u)) {
             java.util.Map<String, Object> b = new java.util.LinkedHashMap<>();
             b.put("id", u.getBoutique().getId());
             b.put("nom", u.getBoutique().getNom());
@@ -236,6 +237,12 @@ public class UtilisateurController {
         // Only SUPERADMIN or users with UTILISATEUR_GERER may set permissions on new users; otherwise start with empty permissions
         if (!isSuperAdmin(current) && !utilisateurService.hasPermission(current, "UTILISATEUR_GERER")) {
             utilisateur.setPermissions(new java.util.HashSet<>());
+        } else if (!isSuperAdmin(current) && utilisateur.getPermissions() != null) {
+            // On ne donne que ce que l'on possède ; relu en base par identifiant.
+            java.util.Set<Long> demandees = com.smboutique.api.security.Delegation.ids(utilisateur.getPermissions());
+            utilisateur.setPermissions(com.smboutique.api.security.Delegation.effectives(current).stream()
+                    .filter(p -> demandees.contains(p.getId()))
+                    .collect(java.util.stream.Collectors.toSet()));
         }
 
         // Validate roles: disallow assigning roles equal or higher than current user's allowed scope
@@ -255,7 +262,9 @@ public class UtilisateurController {
             if (isSuperAdmin(current)) {
                 // superadmin can assign any type
             } else if (utilisateurService.hasPermission(current, "UTILISATEUR_GERER")) {
-                if ("SUPERADMIN".equalsIgnoreCase(utilisateur.getTypeUtilisateur())) {
+                // Seul le superadmin nomme un administrateur.
+                if ("SUPERADMIN".equalsIgnoreCase(utilisateur.getTypeUtilisateur())
+                        || com.smboutique.api.security.Delegation.estTypeAdministrateur(utilisateur.getTypeUtilisateur())) {
                     return ResponseEntity.status(403)
                             .body(java.util.Collections.singletonMap("message", "Type d'utilisateur non autorisé"));
                 }
@@ -293,7 +302,7 @@ public class UtilisateurController {
         }
 
         // Attribution par défaut : Propriétaire/Administrateur reçoivent toutes les permissions
-        // à la création, sauf création/suppression de boutique et modification de l'emplacement de vente.
+        // à la création, sauf celles réservées au superadmin.
         if (utilisateur.getTypeUtilisateur() != null
                 && DEFAULT_FULL_ACCESS_ROLE_TYPES.contains(utilisateur.getTypeUtilisateur().toUpperCase())
                 && (utilisateur.getPermissions() == null || utilisateur.getPermissions().isEmpty())) {
@@ -353,7 +362,10 @@ public class UtilisateurController {
             if (isSuperAdmin(current)) {
                 // superadmin can assign any type
             } else if (utilisateurService.hasPermission(current, "UTILISATEUR_GERER")) {
-                if ("SUPERADMIN".equalsIgnoreCase(utilisateurDetails.getTypeUtilisateur())) {
+                // Seul le superadmin nomme un administrateur ; un type inchangé reste accepté.
+                if (!utilisateurDetails.getTypeUtilisateur().equalsIgnoreCase(existing.getTypeUtilisateur())
+                        && ("SUPERADMIN".equalsIgnoreCase(utilisateurDetails.getTypeUtilisateur())
+                        || com.smboutique.api.security.Delegation.estTypeAdministrateur(utilisateurDetails.getTypeUtilisateur()))) {
                     return ResponseEntity.status(403)
                             .body(java.util.Collections.singletonMap("message", "Type d'utilisateur non autorisé"));
                 }
@@ -373,7 +385,9 @@ public class UtilisateurController {
         existing.setAdresse(utilisateurDetails.getAdresse());
         existing.setStatut(utilisateurDetails.getStatut());
 
-        if (isSuperAdmin(current)) {
+        if (isSuperAdmin(existing)) {
+            // Un superadmin n'a pas de boutique : rien à modifier.
+        } else if (isSuperAdmin(current)) {
             existing.setBoutique(utilisateurDetails.getBoutique());
         } else {
             existing.setBoutique(current.getBoutique());
@@ -395,13 +409,8 @@ public class UtilisateurController {
             }
         }
         existing.setRoles(utilisateurDetails.getRoles());
-        // Only SUPERADMIN or users with UTILISATEUR_GERER may set permissions
-        if (isSuperAdmin(current) || utilisateurService.hasPermission(current, "UTILISATEUR_GERER")) {
-            existing.setPermissions(utilisateurDetails.getPermissions());
-        } else {
-            // ignore incoming permission changes for non-authorized updaters
-            logger.info("User {} attempted to modify permissions of user {} but lacks UTILISATEUR_GERER", current.getEmail(), existing.getEmail());
-        }
+        // Les permissions ne se changent que par "Assigner des permissions" : l'écran de modification
+        // envoie toujours une liste vide, ce qui effaçait toutes celles de l'utilisateur.
         if (utilisateurDetails.getMotDePasse() != null && !utilisateurDetails.getMotDePasse().isEmpty()) {
             existing.setMotDePasse(passwordEncoder.encode(utilisateurDetails.getMotDePasse()));
         }

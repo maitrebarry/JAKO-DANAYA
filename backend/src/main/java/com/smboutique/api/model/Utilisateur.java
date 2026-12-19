@@ -8,7 +8,7 @@ import java.util.Set;
 
 @Entity
 @Data
-@ToString(exclude = {"roles", "permissions"})
+@ToString(exclude = {"roles", "permissions", "boutiqueChoisie"})
 @Table(name = "utilisateur")
 public class Utilisateur {
     @Id
@@ -64,6 +64,18 @@ public class Utilisateur {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "boutique_id")
     private Boutique boutique;
+
+    /** Boutique choisie par un superadmin pour la requête en cours ; jamais enregistrée. */
+    @Transient
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    private Boutique boutiqueChoisie;
+
+    /** Un superadmin n'a pas de boutique à lui : seulement celle qu'il a choisie, s'il en a choisi une. */
+    public Boutique getBoutique() {
+        boolean superAdmin = roles != null && roles.stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r.getName()));
+        return superAdmin ? boutiqueChoisie : boutique;
+    }
 
     // Utilisateur ayant créé ce compte : sert à restreindre la portée de gestion des
     // délégués (ex: un Gérant ne peut assigner des permissions qu'aux utilisateurs qu'il a lui-même créés).

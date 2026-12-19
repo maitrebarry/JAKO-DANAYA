@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import ChampNombre from './ChampNombre';
+import EnTetePage from './EnTetePage';
+import { useParams, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useUser } from '../contexts/UserContext';
 import SearchableSelect from './SearchableSelect';
@@ -24,7 +26,6 @@ interface CommandeData {
 const PaiementCommande: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { currentBoutique } = useUser();
-  const navigate = useNavigate();
   const [commandes, setCommandes] = useState<CommandeData[]>([]);
   // filteredCommandes/searchQuery are not needed with SearchableSelect
   const [selectedCommande, setSelectedCommande] = useState<CommandeData | null>(null);
@@ -300,25 +301,7 @@ const PaiementCommande: React.FC = () => {
   return (
     <div className="container-fluid paiement-page">
       {/* Breadcrumb */}
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Commande</div>
-        <div className="breadcrumb-subtitle">{isVenteMode ? 'Commande Client' : 'Commande Fournisseur'}</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">Paiement</li>
-            </ol>
-          </nav>
-        </div>
-        <div className="ms-auto">
-          <div className="btn-group">
-            <button className="btn btn-primary mb-3 mb-lg-0" onClick={() => navigate('/liste-commandes')}>
-              Liste des commandes
-            </button>
-          </div>
-        </div>
-      </div>
+      <EnTetePage retour={isVenteMode ? '/liste-commandes?mode=vente' : '/liste-commandes'} libelleRetour={isVenteMode ? 'Liste des commandes clients' : 'Liste des commandes fournisseurs'} titre={isVenteMode ? 'Paiement du client' : 'Paiement du fournisseur'} />
       <hr />
 
       <form onSubmit={handleSubmit} className="row" noValidate>
@@ -399,7 +382,7 @@ const PaiementCommande: React.FC = () => {
                           </td>
                           <td>
                             <div className="input-group">
-                              <input type="number" className="form-control" value={montantAPayerTotal} onChange={(e) => setMontantAPayerTotal(Number(e.target.value || 0))} />
+                              <ChampNombre className="form-control" value={montantAPayerTotal} onChange={(e) => setMontantAPayerTotal(Number(e.target.value || 0))} />
                               <span className="input-group-text">{currentBoutique?.pays?.deviseSymbole ?? 'FCFA'}</span>
                             </div>
                           </td>

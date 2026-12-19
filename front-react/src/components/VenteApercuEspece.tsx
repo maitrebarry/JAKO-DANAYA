@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { formatServerDate } from '../utils/date';
@@ -40,10 +41,11 @@ const VenteApercuEspece: React.FC = () => {
 
             const prix = (lv.newPrice !== undefined && lv.newPrice !== null) ? Number(lv.newPrice) : ((lv.prix !== undefined && lv.prix !== null) ? Number(lv.prix) : Number(stockInfo?.produit?.prixAchat ?? (lv.stock?.produit?.prixAchat ?? 0)));
             const qCond = lv.quantiteConditionnement !== undefined && lv.quantiteConditionnement !== null ? Number(lv.quantiteConditionnement) : null;
-            const mul = stockInfo?.produit?.nombreUnitesParConditionnement ?? lv.produit?.nombreUnitesParConditionnement ?? 1;
-            const totalUnits = qCond ? qCond * mul : (lv.quantite || 0);
+            // L'emballage vendu fait foi : un produit peut en avoir plusieurs, de tailles différentes.
+            const mul = lv.emballage?.nombreUnites ?? stockInfo?.produit?.nombreUnitesParConditionnement ?? lv.produit?.nombreUnitesParConditionnement ?? 1;
+            const totalUnits = lv.quantite || (qCond ? qCond * mul : 0);
             const quantiteDisplay = qCond ? qCond : (lv.quantite || 0);
-            const unitLabel = (lv.unite && (lv.unite.symbole || lv.unite.libelle)) ? (lv.unite.symbole ?? lv.unite.libelle) : (stockInfo?.produit?.unite?.symbole ?? stockInfo?.produit?.unite?.libelle ?? (lv.produit && (lv.produit.unite?.symbole || lv.produit.unite?.libelle) ? (lv.produit.unite.symbole ?? lv.produit.unite.libelle) : 'unité'));
+            const unitLabel = lv.emballage?.unite?.libelle ?? lv.emballage?.uniteLibelle ?? ((lv.unite && (lv.unite.symbole || lv.unite.libelle)) ? (lv.unite.symbole ?? lv.unite.libelle) : (stockInfo?.produit?.unite?.symbole ?? stockInfo?.produit?.unite?.libelle ?? (lv.produit && (lv.produit.unite?.symbole || lv.produit.unite?.libelle) ? (lv.produit.unite.symbole ?? lv.produit.unite.libelle) : 'unité')));
 
             // build qLabel exactly like commande preview
             let qLabel: string;
@@ -128,26 +130,14 @@ const VenteApercuEspece: React.FC = () => {
 
   return (
     <main id="main" className="main">
-      <div className="pagetitle">
-        <h1>Espace de vente</h1>
-        <nav>
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item"><a href="/">Home</a></li>
-            <li className="breadcrumb-item">Espace de vente</li>
-            <li className="breadcrumb-item active" aria-current="page">Aperçu de la vente</li>
-          </ol>
-        </nav>
-      </div>
+      <EnTetePage retour="/ventes/especes" libelleRetour="Liste des ventes" titre="Aperçu de la vente">
+        <button type="button" className="btn btn-primary" onClick={() => openPdfPrint(vente?.id)}><i className="ri-printer-line me-1"></i>Imprimer</button>
+        <button type="button" className="btn btn-outline-danger" onClick={deleteVente}><i className="ri-delete-bin-line me-1"></i>Supprimer</button>
+      </EnTetePage>
 
       <div className="card info-card sales-card">
         <div className="card-body">
-          <div className="mb-3 d-flex justify-content-between align-items-end">
-            <div>
-              <button className="btn btn-secondary me-2" onClick={() => navigate('/ventes/especes')}><i className="ri-arrow-left-line"></i></button>
-              <button className="btn btn-primary me-2" onClick={() => openPdfPrint(vente?.id)}>Imprimer</button>
-              <button className="btn btn-outline-danger" onClick={deleteVente}>Supprimer</button>
-            </div>
-          </div>
+          
 
           <div className="row">
             <div className="col-xl-8 col-md-10 col-xm-12 col-xs-12">

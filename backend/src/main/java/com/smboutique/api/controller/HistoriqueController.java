@@ -377,7 +377,8 @@ public class HistoriqueController {
 
     // --- VENTES EN ESPÈCES (PAIEMENTS CLIENTS) ---
     @GetMapping("/ventes/especes/boutique/{boutiqueId}")
-    public ResponseEntity<List<HistoriqueItem>> getVentesEspecesByBoutique(@PathVariable Long boutiqueId) {
+    public ResponseEntity<List<HistoriqueItem>> getVentesEspecesByBoutique(@PathVariable Long boutiqueId,
+            @RequestParam(name = "lignes", defaultValue = "true") boolean avecLignes) {
         try {
             // Add defensive logging to help diagnose 401/403 cases where authentication or permission checks fail
             try {
@@ -423,7 +424,7 @@ public class HistoriqueController {
                     // tout l'historique) avant de filtrer en Java : de plus en plus lent à mesure que
                     // l'historique des ventes grossit. findAllForDashboard filtre en SQL sur la
                     // boutique demandée et charge vente+produit en une seule requête.
-                    java.util.List<com.smboutique.api.model.LigneVente> allLignes = ligneVenteService.findAllForDashboard(boutiqueId);
+                    java.util.List<com.smboutique.api.model.LigneVente> allLignes = avecLignes ? ligneVenteService.findAllForDashboard(boutiqueId) : null;
                     java.util.Map<Long, java.util.List<com.smboutique.api.model.LigneVente>> lignesByVente = new java.util.HashMap<>();
                     if (allLignes != null) {
                         for (com.smboutique.api.model.LigneVente lv : allLignes) {

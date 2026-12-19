@@ -146,8 +146,9 @@ public class BoutiqueController {
         return user.getRoles() != null && user.getRoles().stream().anyMatch(r -> "SUPERADMIN".equalsIgnoreCase(r.getName()));
     }
 
+    // Hors superadmin, la réponse ne contient que la boutique de l'utilisateur.
     @GetMapping
-    @PreAuthorize("hasAnyRole('SUPERADMIN','ADMINISTRATEUR','PROPRIETAIRE')")
+    @PreAuthorize("hasAnyRole('SUPERADMIN','ADMINISTRATEUR','PROPRIETAIRE') or hasAnyAuthority('CONFIGURATION_VOIR','UTILISATEUR_GERER','UTILISATEUR_CREER')")
     public List<Boutique> getAllBoutiques() {
         Utilisateur current = getCurrentUser();
         if (isSuperAdmin(current)) {

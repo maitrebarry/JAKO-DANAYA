@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useUser } from '../contexts/UserContext';
@@ -241,38 +242,25 @@ const ListeCommandesInner: React.FC = () => {
       return;
     }
 
-    const receptionLabel = isVenteMode ? 'Livraison' : 'Réception';
-    const viewLabel = ((commande as any).isVente === true) ? 'Voir la commande (Vente)' : 'Voir la commande (Fournisseur)';
-    const printLabel = ((commande as any).isVente === true) ? 'Imprimer (Vente)' : 'Imprimer (Fournisseur)';
-    const paymentLabel = ((commande as any).isVente === true) ? 'Paiement (Vente)' : 'Paiement (Fournisseur)';
-    const paymentStarted = (commande.pourcentage_paye ?? 0) > 0 || (commande.paie ?? 0) > 0;
+    const estVente = (commande as any).isVente === true;
+    const dejaCommencee = commande.pourcentage_recu > 0 || (commande.pourcentage_paye ?? 0) > 0 || (commande.paie ?? 0) > 0;
+    // Seules les actions possibles sont proposées : pas de bouton grisé sans explication.
+    const bouton = (action: string, couleur: string, icone: string, libelle: string) => `
+          <button class="btn btn-${couleur} w-100 my-2" onclick="window.handleActionFromSwal('${action}')">
+            <i class="bx ${icone} me-2"></i> ${libelle}
+          </button>`;
 
     Swal.fire({
-      title: `Actions pour ${commande.reference}`,
+      title: `Commande ${commande.reference}`,
       html: `
         <div class="text-center">
-          <button class="btn btn-primary w-100 my-2" onclick="window.handleActionFromSwal('view')">
-            <i class="bx bx-show me-2"></i> ${viewLabel}
-          </button>
-          <button class="btn btn-secondary w-100 my-2" onclick="window.handleActionFromSwal('print')">
-            <i class="bx bx-printer me-2"></i> ${printLabel}
-          </button>
-          <button class="btn btn-info w-100 my-2 ${!canPayment ? 'disabled' : ''}" onclick="window.handleActionFromSwal('payment')" ${!canPayment ? 'disabled' : ''}>
-            <i class="bx bx-credit-card me-2"></i> ${paymentLabel}
-          </button>
-          <button class="btn btn-warning w-100 my-2 ${!canReception ? 'disabled' : ''}" onclick="window.handleActionFromSwal('reception')" ${!canReception ? 'disabled' : ''}>
-            <i class="bx bx-box me-2"></i> ${receptionLabel}
-          </button>
-            <button class="btn btn-success w-100 my-2 ${commande.pourcentage_recu > 0 || paymentStarted || !canModifyCommande ? 'disabled' : ''}"
-                  onclick="window.handleActionFromSwal('modify')"
-              ${commande.pourcentage_recu > 0 || paymentStarted || !canModifyCommande ? 'disabled' : ''}>
-            <i class="bx bx-edit me-2"></i> Modification
-          </button>
-            <button class="btn btn-danger w-100 my-2 ${commande.pourcentage_recu > 0 || paymentStarted || !canDeleteCommande ? 'disabled' : ''}"
-                  onclick="window.handleActionFromSwal('delete')"
-              ${commande.pourcentage_recu > 0 || paymentStarted || !canDeleteCommande ? 'disabled' : ''}>
-            <i class="bx bx-trash me-2"></i> Supprimer
-          </button>
+          ${bouton('view', 'primary', 'bx-show', 'Voir')}
+          ${bouton('print', 'secondary', 'bx-printer', 'Imprimer')}
+          ${canPayment ? bouton('payment', 'info', 'bx-credit-card', estVente ? 'Encaisser un paiement' : 'Payer le fournisseur') : ''}
+          ${canReception ? bouton('reception', 'warning', 'bx-box', estVente ? 'Livrer le client' : 'Recevoir la marchandise') : ''}
+          ${canModifyCommande && !dejaCommencee ? bouton('modify', 'success', 'bx-edit', 'Modifier') : ''}
+          ${canDeleteCommande && !dejaCommencee ? bouton('delete', 'danger', 'bx-trash', 'Supprimer') : ''}
+          ${dejaCommencee ? `<small class="text-muted">Déjà ${estVente ? 'livrée' : 'reçue'} ou payée en partie : elle ne peut plus être modifiée ni supprimée.</small>` : ''}
         </div>
       `,
       showConfirmButton: false,
@@ -471,25 +459,7 @@ const ListeCommandesInner: React.FC = () => {
   return (
     <>
       {/* Breadcrumb */}
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Commande</div>
-        <div className="breadcrumb-subtitle">{isVenteMode ? 'Commande Client' : 'Commande Fournisseur'}</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">Liste des commandes</li>
-            </ol>
-          </nav>
-        </div>
-        <div className="ms-auto">
-          <div className="btn-group">
-            <button className="btn btn-primary mb-3 mb-lg-0" onClick={() => navigate(isVenteMode ? '/ventes' : '/commande-fournisseur')}>
-              {isVenteMode ? 'Commande Client' : 'Commande Fournisseur'}
-            </button>
-          </div>
-        </div>
-      </div>
+      <EnTetePage retour="/dashboard" libelleRetour="Accueil" titre={isVenteMode ? 'Commandes clients' : 'Commandes fournisseurs'} />
       {/* End breadcrumb */}
       <hr />
 

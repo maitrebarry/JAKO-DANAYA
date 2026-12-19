@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
+import ChampNombre from './ChampNombre';
 import { useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import RequirePermission from './RequirePermission';
@@ -263,14 +264,14 @@ const InventaireDetail: React.FC = () => {
                   <>
                     <div className="col-md-2">
                       <label className="form-label">{selectedProduct?.produit?.uniteConditionnement || selectedProduct?.produit?.unite?.libelle || 'Emballage'}</label>
-                      <input type="number" className="form-control" min={0} value={condCount} onChange={(e) => {
+                      <ChampNombre className="form-control" min={0} value={condCount} onChange={(e) => {
                         const cond = Number(e.target.value);
                                             setCondCount(cond);
                       }} />
                     </div>
                     <div className="col-md-2">
                       <label className="form-label">Unités</label>
-                      <input type="number" className="form-control" min={0} value={unitCount} onChange={(e) => setUnitCount(Number(e.target.value))} />
+                      <ChampNombre className="form-control" min={0} value={unitCount} onChange={(e) => setUnitCount(Number(e.target.value))} />
                     </div>
                     <div className="col-md-2">
                       <label className="form-label">Total unités</label>
@@ -280,7 +281,7 @@ const InventaireDetail: React.FC = () => {
                 ) : (
                   <div className="col-md-4">
                     <label className="form-label">Quantité</label>
-                    <input type="number" className="form-control" min={0} value={unitCount} onChange={(e) => { setUnitCount(Number(e.target.value)); setCondCount(0); }} />
+                    <ChampNombre className="form-control" min={0} value={unitCount} onChange={(e) => { setUnitCount(Number(e.target.value)); setCondCount(0); }} />
                   </div>
                 )}
                 <div className="col-12 mb-2"><small>{condCount} × {nombreUnitesParConditionnement || 1} = {condCount * (nombreUnitesParConditionnement || 1)} unités — + {unitCount || 0} unités supplémentaires — Total: {condCount * (nombreUnitesParConditionnement || 1) + (unitCount || 0)} unités</small></div>

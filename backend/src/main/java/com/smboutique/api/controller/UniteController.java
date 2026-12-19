@@ -55,7 +55,7 @@ public class UniteController {
         if (!hasPermission(current, "PRODUIT_LECTURE")) {
             return List.of(); // Return empty list if no permission
         }
-        if (isSuperAdmin(current)) {
+        if (isSuperAdmin(current) && current.getBoutique() == null) {
             return uniteService.findAll();
         }
         if (current.getBoutique() == null) {
@@ -88,6 +88,11 @@ public class UniteController {
             Boutique boutique = boutiqueService.findById(unite.getBoutique().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Boutique non trouvée"));
             unite.setBoutique(boutique);
+        } else if (current.getBoutique() != null) {
+            unite.setBoutique(current.getBoutique());
+        } else {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    com.smboutique.api.security.BoutiqueAccessInterceptor.CHOISIR_BOUTIQUE);
         }
         return uniteService.save(unite);
     }

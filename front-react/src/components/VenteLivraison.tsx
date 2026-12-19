@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import ChampNombre from './ChampNombre';
+import EnTetePage from './EnTetePage';
+import { useSearchParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { formatServerDate, formatLocalDate } from '../utils/date';
 import { API, withApi } from '../config/api';
@@ -29,7 +31,6 @@ interface VenteLine {
 const VenteLivraison: React.FC = () => {
   const [searchParams] = useSearchParams();
   const venteId = searchParams.get('venteId');
-  const navigate = useNavigate();
 
   const [vente, setVente] = useState<any>(null);
   const [lignes, setLignes] = useState<VenteLine[]>([]);
@@ -581,23 +582,7 @@ const VenteLivraison: React.FC = () => {
         </div>
       )}
 
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Commande</div>
-        <div className="breadcrumb-subtitle">{isClientCommande ? 'Commande client' : 'Commande Fournisseur'}</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">{isClientCommande ? 'livraison' : 'réception'}</li>
-            </ol>
-          </nav>
-        </div>
-        <div className="ms-auto">
-          <div className="btn-group">
-            <button className="btn btn-primary mb-3 mb-lg-0" onClick={() => navigate(isClientCommande ? '/liste-commandes?mode=vente' : '/liste-commandes')}>Liste des commandes</button>
-          </div>
-        </div>
-      </div>
+      <EnTetePage retour={isClientCommande ? '/liste-commandes?mode=vente' : '/liste-commandes'} libelleRetour={isClientCommande ? 'Liste des commandes clients' : 'Liste des commandes fournisseurs'} titre={isClientCommande ? 'Livraison au client' : 'Réception'} />
       <hr />
 
       <div className="card">
@@ -729,8 +714,7 @@ const VenteLivraison: React.FC = () => {
                       <td>
                         <div style={{ display: 'flex', gap: 8, flexDirection: 'column' }}>
                           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <input
-                              type="number"
+                            <ChampNombre
                               className="form-control"
                               value={l.quantiteLivreeNow || 0}
                               min={0}

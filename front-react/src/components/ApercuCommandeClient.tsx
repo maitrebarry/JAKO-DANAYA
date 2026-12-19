@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { formatServerDate } from '../utils/date';
@@ -35,10 +36,11 @@ const ApercuCommandeClient: React.FC = () => {
             const nom = (l.nom && l.nom.toString().trim()) || stockInfo?.produit?.nomProduit || l.produit?.nomProduit || l.produit?.designation || l.designation || 'Produit';
             const prix = (l.newPrice !== undefined && l.newPrice !== null) ? Number(l.newPrice) : ((l.prix !== undefined && l.prix !== null) ? Number(l.prix) : (Number(stockInfo?.produit?.prixAchat ?? (l.stock?.produit?.prixAchat ?? 0))));
             const qCond = l.quantiteConditionnement !== undefined && l.quantiteConditionnement !== null ? Number(l.quantiteConditionnement) : null;
-            const mul = stockInfo?.produit?.nombreUnitesParConditionnement ?? l.stock?.produit?.nombreUnitesParConditionnement ?? 1;
-            const totalUnits = qCond ? qCond * mul : (l.quantite || 0);
+            // L'emballage commandé fait foi : un produit peut en avoir plusieurs, de tailles différentes.
+            const mul = l.emballage?.nombreUnites ?? stockInfo?.produit?.nombreUnitesParConditionnement ?? l.stock?.produit?.nombreUnitesParConditionnement ?? 1;
+            const totalUnits = l.quantite || (qCond ? qCond * mul : 0);
             const quantiteDisplay = qCond ? qCond : (l.quantite || 0);
-            const unitLabel = (l.unite && (l.unite.symbole || l.unite.libelle)) ? (l.unite.symbole ?? l.unite.libelle) : (stockInfo?.produit?.unite?.symbole ?? stockInfo?.produit?.unite?.libelle ?? (l.produit && (l.produit.unite?.symbole || l.produit.unite?.libelle) ? (l.produit.unite.symbole ?? l.produit.unite.libelle) : 'unité'));
+            const unitLabel = l.emballage?.unite?.libelle ?? l.emballage?.uniteLibelle ?? ((l.unite && (l.unite.symbole || l.unite.libelle)) ? (l.unite.symbole ?? l.unite.libelle) : (stockInfo?.produit?.unite?.symbole ?? stockInfo?.produit?.unite?.libelle ?? (l.produit && (l.produit.unite?.symbole || l.produit.unite?.libelle) ? (l.produit.unite.symbole ?? l.produit.unite.libelle) : 'unité')));
 
             // Rule:
             // - If quantiteConditionnement is present -> show "Q <libelle>"
@@ -120,26 +122,14 @@ const ApercuCommandeClient: React.FC = () => {
 
   return (
     <main id="main" className="main">
-      <div className="pagetitle">
-        <h1>Commande / Aperçu</h1>
-        <nav>
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item"><a href="/">Home</a></li>
-            <li className="breadcrumb-item">Commande</li>
-            <li className="breadcrumb-item active" aria-current="page">Aperçu</li>
-          </ol>
-        </nav>
-      </div>
+      <EnTetePage retour="/liste-commandes?mode=vente" libelleRetour="Liste des commandes clients" titre="Aperçu de la commande">
+        <button type="button" className="btn btn-primary" onClick={() => openPdfPrint(commande.id)}><i className="ri-printer-line me-1"></i>Imprimer</button>
+        <button type="button" className="btn btn-outline-secondary" onClick={() => navigate(`/commandes-clients/update/${commande.id}`)}><i className="ri-edit-line me-1"></i>Modifier</button>
+      </EnTetePage>
 
       <div className="card info-card sales-card">
         <div className="card-body">
-          <div className="mb-3 d-flex justify-content-between">
-            <div>
-              <button className="btn btn-secondary me-2" onClick={() => navigate('/ventes')}><i className="ri-arrow-left-line"></i></button>
-              <button className="btn btn-primary me-2" onClick={() => openPdfPrint(commande.id)}>Imprimer</button>
-              <button className="btn btn-outline-secondary" onClick={() => navigate(`/commandes-clients/update/${commande.id}`)}>Modifier</button>
-            </div>
-          </div>
+          
 
           <div className="row">
             <div className="col-xl-8 col-md-10 col-xm-12 col-xs-12">
@@ -179,12 +169,6 @@ const ApercuCommandeClient: React.FC = () => {
                       </tr>
                     </tbody>
                   </table>
-                </div>
-              </div>
-
-              <div className="col-xl-12 col-md-10 col-xs-12 mt-3">
-                <div className="form-group">
-                  <a href="/ventes" className="btn btn-info form-control" onClick={() => navigate('/ventes')}>Liste des commandes</a>
                 </div>
               </div>
 

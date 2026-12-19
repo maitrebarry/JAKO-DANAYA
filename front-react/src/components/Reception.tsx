@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import ChampNombre from './ChampNombre';
+import EnTetePage from './EnTetePage';
+import { useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useUser } from '../contexts/UserContext';
 import SearchableSelect from './SearchableSelect';
@@ -39,7 +41,6 @@ interface ArticleData {
 }
 
 const Reception: React.FC = () => {
-  const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { currentBoutique, permissions, logout } = useUser();
   const normalizedPermissions = Array.isArray(permissions) ? permissions.map(p => p.toUpperCase()) : [];
@@ -450,26 +451,7 @@ const Reception: React.FC = () => {
       </div> */}
 
       {/* Breadcrumb */}
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Commande</div>        <div className="breadcrumb-subtitle">Commande Fournisseur</div>        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">réception</li>
-            </ol>
-          </nav>
-        </div>
-        <div className="ms-auto">
-          <div className="btn-group">
-            <button
-              className="btn btn-primary mb-3 mb-lg-0"
-              onClick={() => navigate('/liste-commandes')}
-            >
-              Liste des commandes
-            </button>
-          </div>
-        </div>
-      </div>
+      <EnTetePage retour="/liste-commandes" libelleRetour="Liste des commandes fournisseurs" titre="Réception de la commande" />
       {/* End breadcrumb */}
       <hr />
 
@@ -573,7 +555,7 @@ const Reception: React.FC = () => {
                 <div className="form-group mb-4">
                   <label htmlFor="commande_select">Sélectionnez une commande :</label>
                   <SearchableSelect
-                    options={(commandes || []).map(cmd => ({ value: cmd.id, label: `${cmd.reference} - ${cmd.pourcentageRecu.toFixed(1)}% reçu` }))}
+                    options={(commandes || []).map(cmd => ({ value: cmd.id, label: `${cmd.reference} - ${Number(cmd.pourcentageRecu ?? 0).toFixed(1)}% reçu` }))}
                     value={selectedCommande?.id ?? null}
                     onChange={(val) => handleCommandeChange(String(val || ''))}
                     placeholder="Rechercher par référence..."
@@ -673,7 +655,7 @@ const Reception: React.FC = () => {
                                 )}
                                 {article.useConditionnement ? (
                                   <div className="d-flex align-items-center">
-                                    <input type="number" className="form-control me-2" min={0} value={article.quantiteConditionnement ?? 0} onChange={e => {
+                                    <ChampNombre className="form-control me-2" min={0} value={article.quantiteConditionnement ?? 0} onChange={e => {
                                       const q = Math.max(0, parseInt(e.target.value) || 0);
                                       const mul = article.nombreUnitesParConditionnement || 1;
                                       const units = q * mul;
@@ -687,7 +669,7 @@ const Reception: React.FC = () => {
                                     <div><small className="text-muted"># {article.qteCommande} u — 1 {article.uniteConditionnementLibelle ?? 'carton'} = {article.nombreUnitesParConditionnement || 1} u</small></div> 
                                   </div>
                                 ) : (
-                                  <input type="number" className="form-control" value={article.receptionActuelle} onChange={e => {
+                                  <ChampNombre className="form-control" value={article.receptionActuelle} onChange={e => {
                                     const newValue = Math.max(0, parseInt(e.target.value) || 0);
                                     const maxAllowed = article.qteCommande - article.qteRecue;
                                     if (newValue > maxAllowed) { Swal.fire('Erreur', `La quantité ne peut pas dépasser ${maxAllowed} (quantité restante)`, 'warning'); return; }
@@ -701,8 +683,7 @@ const Reception: React.FC = () => {
                                 )}
                               </div>
                             ) : (
-                              <input
-                                type="number"
+                              <ChampNombre
                                 className="form-control"
                                 value={article.receptionActuelle}
                                 onChange={(e) => {

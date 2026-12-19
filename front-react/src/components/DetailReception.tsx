@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import EnTetePage from './EnTetePage';
+import { useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { formatServerDate } from '../utils/date';
 import { useUser } from '../contexts/UserContext';
@@ -33,7 +34,6 @@ interface ReceptionDetail {
 
 const DetailReception: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { logout } = useUser();
   const [detail, setDetail] = useState<ReceptionDetail | null>(null);
   const [loading, setLoading] = useState(false);
@@ -66,16 +66,7 @@ const DetailReception: React.FC = () => {
 
   return (
     <>
-      <div className="pagetitle">
-        <h1>Détail de la Réception</h1>
-        <nav>
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item"><a href="/">Home</a></li>
-            <li className="breadcrumb-item"><a href="/historique">Réceptions</a></li>
-            <li className="breadcrumb-item active">Détail</li>
-          </ol>
-        </nav>
-      </div>
+      <EnTetePage retour="/historique" libelleRetour="Historique" titre="Détail de la réception" />
 
       <section className="section">
         <div className="row">
@@ -174,9 +165,6 @@ const DetailReception: React.FC = () => {
                       }
                     }} title="PDF Réception">
                       <i className="ri-file-pdf-line"></i>
-                    </button>
-                    <button className="btn btn-primary" onClick={() => navigate('/historique')}>
-                      Historique
                     </button>
                   </div>
                 </div>

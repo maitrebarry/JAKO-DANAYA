@@ -14,6 +14,9 @@ public class UtilisateurServiceImpl implements UtilisateurService {
     @Autowired
     private UtilisateurRepository utilisateurRepository;
 
+    @Autowired
+    private com.smboutique.api.repository.BoutiqueRepository boutiqueRepository;
+
     @Override
     public List<Utilisateur> findAll() {
         return utilisateurRepository.findAll();
@@ -39,7 +42,12 @@ public class UtilisateurServiceImpl implements UtilisateurService {
 
     @Override
     public Optional<Utilisateur> findByEmail(String email) {
-        return utilisateurRepository.findByEmailIgnoreCase(email == null ? null : email.trim());
+        Optional<Utilisateur> trouve = utilisateurRepository.findByEmailIgnoreCase(email == null ? null : email.trim());
+        trouve.filter(com.smboutique.api.security.BoutiqueAccess::isSuperAdmin).ifPresent(u -> {
+            Long id = com.smboutique.api.security.BoutiqueChoisie.courante();
+            u.setBoutiqueChoisie(id == null ? null : boutiqueRepository.findById(id).orElse(null));
+        });
+        return trouve;
     }
 
     @Override

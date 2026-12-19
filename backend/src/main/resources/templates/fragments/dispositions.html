@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<!-- Ordre et place des blocs d'un document selon le modèle de facture de la boutique.
+     Chaque document fournit ses propres blocs ; les couleurs sont dans receipt_style.html.
+     Le logo est toujours en haut, en bandeau. -->
+<body th:fragment="page(logo, titre, parties, tableau, total, infos, titreSignatures, signatures, merci)" th:switch="${modeleFacture}">
+
+<th:block th:case="'MODERNE'">
+    <th:block th:replace="${logo}"></th:block>
+    <table class="cote-a-cote haut"><tr>
+        <td class="cote-titre"><th:block th:replace="${titre}"></th:block></td>
+        <td class="cote-parties"><th:block th:replace="${parties}"></th:block></td>
+    </tr></table>
+    <th:block th:replace="${tableau}"></th:block>
+    <table class="cote-a-cote bas"><tr>
+        <td class="cote-infos"><th:block th:replace="${infos}"></th:block></td>
+        <td class="cote-total"><th:block th:replace="${total}"></th:block></td>
+    </tr></table>
+    <th:block th:replace="${signatures}"></th:block>
+    <th:block th:replace="${merci}"></th:block>
+</th:block>
+
+<th:block th:case="'ELEGANT'">
+    <th:block th:replace="${logo}"></th:block>
+    <th:block th:replace="${titre}"></th:block>
+    <th:block th:replace="${parties}"></th:block>
+    <th:block th:replace="${infos}"></th:block>
+    <th:block th:replace="${tableau}"></th:block>
+    <th:block th:replace="${total}"></th:block>
+    <th:block th:replace="${merci}"></th:block>
+    <th:block th:replace="${signatures}"></th:block>
+</th:block>
+
+<th:block th:case="'SIMPLE'">
+    <th:block th:replace="${logo}"></th:block>
+    <table class="cote-a-cote haut"><tr>
+        <td class="cote-parties"><th:block th:replace="${parties}"></th:block></td>
+        <td class="cote-titre"><th:block th:replace="${titre}"></th:block></td>
+    </tr></table>
+    <th:block th:replace="${tableau}"></th:block>
+    <th:block th:replace="${total}"></th:block>
+    <th:block th:replace="${signatures}"></th:block>
+    <th:block th:replace="${infos}"></th:block>
+    <th:block th:replace="${merci}"></th:block>
+</th:block>
+
+<th:block th:case="*">
+    <th:block th:replace="${logo}"></th:block>
+    <th:block th:replace="${titre}"></th:block>
+    <th:block th:replace="${parties}"></th:block>
+    <th:block th:replace="${tableau}"></th:block>
+    <th:block th:replace="${total}"></th:block>
+    <th:block th:replace="${infos}"></th:block>
+    <th:block th:replace="${titreSignatures}"></th:block>
+    <th:block th:replace="${signatures}"></th:block>
+    <th:block th:replace="${merci}"></th:block>
+</th:block>
+
+</body>
+</html>

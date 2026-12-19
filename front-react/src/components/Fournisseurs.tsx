@@ -38,7 +38,7 @@ const Fournisseurs: React.FC = () => {
       nom: '',
       contact: '',
       ville: '',
-      boutiqueId: isSuperAdmin ? '' : (currentBoutique?.id?.toString() || '')
+      boutiqueId: currentBoutique?.id?.toString() || ''
     });
   };
 

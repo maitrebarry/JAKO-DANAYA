@@ -64,10 +64,11 @@ public class MagasinController {
     @GetMapping
     public List<Magasin> getAllMagasins() {
         Utilisateur current = getCurrentUser();
-        if (!hasPermission(current, "INVENTAIRE_LECTURE")) {
+        // Vendre demande de choisir un magasin et de voir ce qui est en stock.
+        if (!hasPermission(current, "INVENTAIRE_LECTURE") && !hasPermission(current, "VENTE_CREER")) {
             return List.of(); // Return empty list if no permission
         }
-        if (isSuperAdmin(current)) {
+        if (isSuperAdmin(current) && current.getBoutique() == null) {
             return magasinService.findAll();
         }
         if (current.getBoutique() == null) {
@@ -101,8 +102,12 @@ public class MagasinController {
         if (!isSuperAdmin(current) && !hasPermission(current, "INVENTAIRE_CREER")) {
             throw new RuntimeException("Permission manquante : INVENTAIRE_CREER");
         }
-        if (!isSuperAdmin(current)) {
+        if (!isSuperAdmin(current) || magasin.getBoutique() == null || magasin.getBoutique().getId() == null) {
             magasin.setBoutique(current.getBoutique());
+        }
+        if (isSuperAdmin(current) && magasin.getBoutique() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    com.smboutique.api.security.BoutiqueAccessInterceptor.CHOISIR_BOUTIQUE);
         }
         return magasinService.save(magasin);
     }
@@ -296,7 +301,7 @@ public class MagasinController {
     @GetMapping("/{id}/stocks")
     public ResponseEntity<?> getStocksForMagasin(@PathVariable Long id) {
         Utilisateur current = getCurrentUser();
-        if (!hasPermission(current, "INVENTAIRE_LECTURE") && !isSuperAdmin(current)) {
+        if (!hasPermission(current, "INVENTAIRE_LECTURE") && !hasPermission(current, "VENTE_CREER") && !isSuperAdmin(current)) {
             return ResponseEntity.status(403).body("Permission manquante : INVENTAIRE_LECTURE");
         }
         return magasinService.findById(id)

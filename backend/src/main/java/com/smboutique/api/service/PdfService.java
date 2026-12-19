@@ -19,6 +19,9 @@ public interface PdfService {
     // Generic helper to write arbitrary HTML as PDF (filename should include extension)
     void writeHtmlPdf(String filename, String html, jakarta.servlet.http.HttpServletResponse response) throws IOException;
 
+    /** Facture d'exemple de la boutique, pour choisir un modèle ; nouveauLogo remplace le logo actuel s'il est fourni. */
+    void writeApercuModele(com.smboutique.api.model.Boutique boutique, String modele, String format, com.smboutique.api.util.LogoImage nouveauLogo, HttpServletResponse response) throws IOException;
+
     // Rapport PDFs
     void writeRapportVentesPdf(String filename, java.time.LocalDate from, java.time.LocalDate to, Long boutiqueId, jakarta.servlet.http.HttpServletResponse response) throws IOException;
     void writeRapportStockPdf(String filename, Long boutiqueId, jakarta.servlet.http.HttpServletResponse response) throws IOException;

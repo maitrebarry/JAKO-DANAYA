@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ChampNombre from './ChampNombre';
 import Swal from 'sweetalert2';
 import { useUser } from '../contexts/UserContext';
 import useHasPermission from '../contexts/useHasPermission';
@@ -191,7 +192,7 @@ const CaisseRegistre: React.FC = () => {
 
             <label htmlFor="montant" className="col-sm-1 col-form-label">Montant Initial<span className="text-danger">*</span></label>
             <div className="col-sm-2">
-              <input type="number" id="montant" name="montant_initial" placeholder="montant initial" className={`form-control ${errors.montant ? 'is-invalid' : ''}`} value={montantInitial} onChange={(e) => setMontantInitial(Number(e.target.value || 0))} />
+              <ChampNombre id="montant" name="montant_initial" placeholder="montant initial" className={`form-control ${errors.montant ? 'is-invalid' : ''}`} value={montantInitial} onChange={(e) => setMontantInitial(Number(e.target.value || 0))} />
               {errors.montant && <div className="invalid-feedback">{errors.montant}</div>}
             </div>
 

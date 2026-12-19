@@ -2,8 +2,20 @@
 
 const DAKAR_TZ = 'Africa/Dakar';
 
+// Créer un formateur est coûteux : on le garde au lieu d'en refaire un par ligne affichée.
+const formateurs = new Map<string, Intl.DateTimeFormat>();
+
+function formateurPour(timeZone: string) {
+  let fmt = formateurs.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('fr-FR', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    formateurs.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
 function partsFor(date: Date, timeZone = DAKAR_TZ) {
-  const fmt = new Intl.DateTimeFormat('fr-FR', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const fmt = formateurPour(timeZone);
   const parts = fmt.formatToParts(date);
   const map: any = {};
   for (const p of parts) {

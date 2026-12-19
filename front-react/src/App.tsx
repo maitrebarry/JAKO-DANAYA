@@ -1,3 +1,4 @@
+import MiseAJour from './components/MiseAJour';
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import SignIn from './components/SignIn';
@@ -128,6 +129,7 @@ const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
 function App() {
   return (
     <Router>
+      <MiseAJour />
       <UserProvider>
         <Routes>
           <Route path="/" element={<SignIn />} />
@@ -396,7 +398,7 @@ function App() {
             path="/ventes/appercu/:id"
             element={
               <PrivateRoute>
-                <Layout><CommandeApercu /></Layout>
+                <Layout><ApercuCommandeClient /></Layout>
               </PrivateRoute>
             }
           />

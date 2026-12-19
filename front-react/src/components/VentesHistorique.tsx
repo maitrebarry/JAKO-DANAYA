@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
@@ -433,17 +434,7 @@ const VentesHistorique: React.FC = () => {
 
   return (
     <div className="container-fluid">
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Historique</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">Historique Ventes</li>
-            </ol>
-          </nav>
-        </div>
-      </div>
+      <EnTetePage retour="/dashboard" libelleRetour="Accueil" />
 
       <hr />
 
@@ -511,27 +502,22 @@ const VentesHistorique: React.FC = () => {
                           <td>{(item as any).responsable ?? '-'}</td>
                           <td>{item.montant != null ? item.montant.toFixed(0) : '-'}</td>
                           <td>
-                            <button
-                              className={`btn btn-sm btn-outline-primary me-1 ${item.referenceCommande ? '' : 'disabled'}`}
-                              title={item.referenceCommande ? 'Détail commande' : 'Détail indisponible'}
-                              onClick={() => { if (item.referenceCommandeId) navigate(`/ventes/appercu/${item.referenceCommandeId}`); }}
-                            ><i className="ri-eye-line"></i></button>
-
-                            <button
-                              className={`btn btn-sm me-1 btn-outline-success`}
-                              title={'Imprimer'}
-                              onClick={() => { if (item.type === 'PAIEMENT') generatePdfForPaiementClient(item.id); }}
-                            >
-                              <i className="ri-printer-line"></i>
+                            {item.referenceCommandeId && (
+                              <button
+                                className="btn btn-sm btn-outline-primary me-1"
+                                onClick={() => navigate(`/commandes-clients/appercu/${item.referenceCommandeId}`, { state: { retour: '/ventes/historique', libelleRetour: 'Historique des ventes' } })}
+                              ><i className="ri-eye-line"></i> Voir</button>
+                            )}
+                            <button className="btn btn-sm btn-outline-success me-1" onClick={() => generatePdfForPaiementClient(item.id)}>
+                              <i className="ri-printer-line"></i> Imprimer
                             </button>
 
                             {canAnnulerPaiement && (
                               <button
                                 className="btn btn-sm btn-outline-danger"
-                                title="Supprimer"
                                 onClick={() => handleDeletePaiementClient(item.id)}
                               >
-                                <i className="ri-delete-bin-line"></i>
+                                <i className="ri-delete-bin-line"></i> Supprimer
                               </button>
                             )}
                           </td>
@@ -558,49 +544,31 @@ const VentesHistorique: React.FC = () => {
                             <td>{item.annule ? (item.annuleParNom || (item.annulePar != null ? String(item.annulePar) : '-')) : '-'}</td>
                           ) : (
                             <td>
-                              {/* Aperçu */}
-                              {/* {item.referenceCommandeId ? (
-                                <a className="btn btn-sm btn-outline-primary me-1" href={`/ventes/livraisons?venteId=${item.referenceCommandeId}`} title="Aperçu Commande"><i className="ri-eye-line"></i></a>
-                              ) : (
-                                <button className="btn btn-sm btn-outline-primary me-1 disabled" title="Aperçu indisponible"><i className="ri-eye-line"></i></button>
-                              )} */}
-
-                              {/* PDF Paiement (enabled for PAIEMENT rows) */}
-                              <button
-                                className={`btn btn-sm me-1 ${item.type === 'PAIEMENT' ? 'btn-outline-success' : 'btn-outline-secondary disabled'}`}
-                                title={item.type === 'PAIEMENT' ? 'PDF Paiement' : 'PDF Paiement (non applicable)'}
-                                onClick={() => { if (item.type === 'PAIEMENT') generatePdfForPaiementClient(item.id); }}
-                              >
-                                <i className="ri-wallet-2-line"></i>
-                              </button>
-
-                              {/* PDF Livraison (enabled for LIVRAISON rows) */}
-                              <button
-                                className={`btn btn-sm me-1 ${item.type === 'LIVRAISON' ? 'btn-outline-info' : 'btn-outline-secondary disabled'}`}
-                                title={item.type === 'LIVRAISON' ? 'PDF Livraison' : 'PDF Livraison (non applicable)'}
-                                onClick={() => { if (item.type === 'LIVRAISON') generatePdfForLivraison(item.id); }}
-                              >
-                                <i className="ri-truck-line"></i>
-                              </button>
+                              {(item.type === 'PAIEMENT' || item.type === 'LIVRAISON') && (
+                                <button
+                                  className="btn btn-sm btn-outline-success me-1"
+                                  onClick={() => item.type === 'PAIEMENT' ? generatePdfForPaiementClient(item.id) : generatePdfForLivraison(item.id)}
+                                >
+                                  <i className="ri-printer-line"></i> Imprimer
+                                </button>
+                              )}
 
                               {/* Annulation (for paiement clients use DELETE endpoint if available) */}
                               {item.type === 'PAIEMENT' && canAnnulerPaiement && (
                                 <button
                                   className="btn btn-sm btn-outline-danger"
-                                  title="Annuler"
                                   onClick={() => handleDeletePaiementClient(item.id)}
                                 >
-                                  <i className="ri-close-line"></i>
+                                  <i className="ri-close-line"></i> Annuler
                                 </button>
                               )}
 
                               {item.type === 'LIVRAISON' && canAnnulerLivraison && (
                                 <button
                                   className="btn btn-sm btn-outline-danger"
-                                  title="Annuler"
                                   onClick={() => handleDeleteLivraison(item.id)}
                                 >
-                                  <i className="ri-close-line"></i>
+                                  <i className="ri-close-line"></i> Annuler
                                 </button>
                               )}
                             </td>

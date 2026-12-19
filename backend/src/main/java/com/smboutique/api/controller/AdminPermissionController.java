@@ -127,7 +127,7 @@ public class AdminPermissionController {
         dto.put("typeUtilisateur", utilisateur.getTypeUtilisateur());
         dto.put("statut", utilisateur.getStatut());
 
-        if (utilisateur.getBoutique() != null) {
+        if (utilisateur.getBoutique() != null && !isSuperAdmin(utilisateur)) {
             java.util.Map<String, Object> boutique = new java.util.LinkedHashMap<>();
             boutique.put("id", utilisateur.getBoutique().getId());
             boutique.put("nom", utilisateur.getBoutique().getNom());
@@ -179,7 +179,11 @@ public class AdminPermissionController {
     @PreAuthorize("hasRole('SUPERADMIN') or hasAnyAuthority('UTILISATEUR_GERER','UTILISATEUR_CREER')")
     @GetMapping("/admin/permissions")
     public List<java.util.Map<String, Object>> listPermissions() {
+        // Chacun ne voit, et ne peut donner, que les permissions qu'il possède lui-même.
+        Utilisateur current = getCurrentUser();
+        Set<Long> miennes = com.smboutique.api.security.Delegation.ids(com.smboutique.api.security.Delegation.effectives(current));
         return permissionService.findAll().stream()
+                .filter(p -> isSuperAdmin(current) || miennes.contains(p.getId()))
                 .map(this::permissionDto)
                 .toList();
     }
@@ -194,15 +198,18 @@ public class AdminPermissionController {
                         return ResponseEntity.status(403).<List<java.util.Map<String, Object>>>build();
                     }
                     // Combine direct permissions and role-inherited permissions so the UI can pre-check them
-                    java.util.Set<Permission> combined = new java.util.HashSet<>();
-                    if (utilisateur.getPermissions() != null) combined.addAll(utilisateur.getPermissions());
-                    if (utilisateur.getRoles() != null) {
-                        for (com.smboutique.api.model.Role r : utilisateur.getRoles()) {
-                            if (r.getPermissions() != null) combined.addAll(r.getPermissions());
-                        }
-                    }
-                    return ResponseEntity.ok(combined.stream()
-                            .map(this::permissionDto)
+                    Set<Long> miennes = com.smboutique.api.security.Delegation.ids(com.smboutique.api.security.Delegation.effectives(current));
+                    Set<Long> parRoles = com.smboutique.api.security.Delegation.ids(com.smboutique.api.security.Delegation.parRoles(utilisateur));
+                    java.util.Map<Long, Permission> combined = new java.util.LinkedHashMap<>();
+                    com.smboutique.api.security.Delegation.effectives(utilisateur).forEach(p -> combined.put(p.getId(), p));
+                    return ResponseEntity.ok(combined.values().stream()
+                            .filter(p -> isSuperAdmin(current) || miennes.contains(p.getId()))
+                            .map(p -> {
+                                java.util.Map<String, Object> dto = permissionDto(p);
+                                // Incluse dans le rôle : elle ne peut pas être retirée à cet utilisateur seul.
+                                dto.put("parRole", parRoles.contains(p.getId()));
+                                return dto;
+                            })
                             .toList());
                 })
                 .orElse(ResponseEntity.notFound().build());
@@ -219,6 +226,14 @@ public class AdminPermissionController {
                     }
                     List<Long> ids = permissionIds == null ? List.of() : permissionIds;
                     Set<Permission> permissions = new HashSet<>(permissionService.findAllByIds(ids));
+                    if (!isSuperAdmin(current)) {
+                        Set<Long> miennes = com.smboutique.api.security.Delegation.ids(com.smboutique.api.security.Delegation.effectives(current));
+                        permissions.removeIf(p -> !miennes.contains(p.getId()));
+                        // Celles accordées par le superadmin et invisibles pour moi restent en place.
+                        if (utilisateur.getPermissions() != null) {
+                            utilisateur.getPermissions().stream().filter(p -> !miennes.contains(p.getId())).forEach(permissions::add);
+                        }
+                    }
                     utilisateur.setPermissions(permissions);
                     Utilisateur saved = utilisateurService.save(utilisateur);
                     return ResponseEntity.ok(saved.getPermissions().stream()

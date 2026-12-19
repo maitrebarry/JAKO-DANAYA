@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jako-danaya-cache-v2';
+const CACHE_NAME = 'jako-danaya-cache-v3';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -27,6 +27,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Numéro de version en ligne : toujours demandé au réseau, jamais gardé en cache.
+  if (new URL(event.request.url).pathname === '/version.json') return;
 
   // Navigation (le document HTML) : toujours essayer le réseau en premier. Avec
   // un cache-first pur ici, une fois "/" mis en cache une seule fois, chaque

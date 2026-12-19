@@ -323,9 +323,13 @@ const Shot: React.FC<{ src: string; alt: string }> = ({ src, alt }) => (
     <img
       src={src}
       alt={alt}
+      loading="lazy"
+      width={1440}
+      height={900}
       style={{
         width: '100%',
         maxWidth: 820,
+        height: 'auto',
         display: 'block',
         border: '3px solid #dee2e6',
         borderRadius: 10,

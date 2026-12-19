@@ -6,7 +6,7 @@
     /* Style de reçu/facture partagé par tous les documents PDF de l'application.
        Un seul endroit à modifier pour que commande, réception, livraison, paiement,
        caisse, dépense, vente, inventaire et rapports restent visuellement cohérents. */
-    body { font-family: sans-serif; color: #20242c; margin: 16px; }
+    body { font-family: sans-serif; color: #20242c; margin: 16px 16px 0 16px; }
 
     /* -- En-tête (logo boutique) : classes historiques, conservées telles quelles -- */
     .header { width: 100%; height: 160px; margin-bottom: 12px; border: none; padding: 0; box-sizing: border-box; position: relative; }
@@ -39,6 +39,9 @@
         font-size: 11.5px; padding: 9px 10px; text-align:center; border:1px solid #154c96; }
     .doc-table tbody td { padding: 8px 10px; border: 1px solid #dce7f7; text-align:center; vertical-align:middle; }
     .doc-table tbody tr:nth-child(even) { background:#eef4fd; }
+    /* Une ligne n'est jamais coupée entre deux pages ; les titres de colonnes sont répétés. */
+    .doc-table { -fs-table-paginate: paginate; }
+    .doc-table tr { page-break-inside: avoid; }
     .doc-table .left { text-align:left; }
     .doc-table .right { text-align:right; }
     .doc-table .num-col { width: 34px; }
@@ -86,7 +89,154 @@
 
     /* -- Bandeau de remerciement -- */
     .thanks-banner { width:100%; background:#154c96; color:#fff; text-align:center; font-style:italic;
-        font-weight:700; padding:9px; margin-top:26px; border-radius:4px; font-size:12px; box-sizing:border-box; }
+        font-weight:700; padding:9px; margin-top:26px; border-radius:4px; font-size:12px; box-sizing:border-box; page-break-inside: avoid; }
+</style>
+
+<!-- Modèles au choix de la boutique (Configuration > Modèle de facture).
+     CLASSIQUE = le style ci-dessus ; les autres ne redéfinissent que ce qui change.
+     Le bandeau du logo (.header.bg-logo) reste le même dans tous les modèles. -->
+<style th:if="${modeleFacture == 'MODERNE'}">
+    /* Vert. Titre à gauche et client à droite ; sous le tableau, informations à gauche et total à droite. */
+    .no-logo-info { background: none; text-align: left; padding: 14px 0; font-size: 19px; color: #0f5c4a; }
+    .cote-a-cote { width: 100%; border-collapse: collapse; page-break-inside: avoid; }
+    .cote-a-cote td { vertical-align: top; }
+    .cote-titre { width: 52%; background: #0f766e; border-radius: 8px; vertical-align: middle; padding: 12px 18px; }
+    .cote-a-cote .cote-titre { vertical-align: middle; }
+    .cote-parties { width: 48%; padding-left: 14px; }
+    .doc-title-wrap { text-align: left; margin: 0; white-space: normal; }
+    .doc-title-wrap .title-dot, .doc-title-wrap .title-line { display: none; }
+    .doc-title-wrap .doc-title-text { color: #fff; margin: 0; font-size: 23px; line-height: 1.2; letter-spacing: 0.5px; white-space: normal; }
+    .parties-row, .parties-row tbody, .parties-row tr, .parties-row td { display: block; width: auto; }
+    .parties-row { border: none; margin: 0; }
+    .party-box { background: #ecfdf5; padding: 5px 12px; margin-bottom: 3px; }
+    .party-box, .party-box:first-child { border-left: 4px solid #14b8a6; }
+    .party-box .party-name { color: #0f766e; }
+    .doc-table { border: none; margin-top: 14px; }
+    .doc-table thead th { background: #fff; color: #0f766e; border: none; border-bottom: 3px solid #0f766e; }
+    .doc-table tbody td { border: none; border-bottom: 1px solid #d5e5e1; padding: 10px; }
+    .doc-table tbody tr:nth-child(even) { background: #fff; }
+    .cote-a-cote.bas { margin-top: 14px; }
+    .cote-infos { width: 50%; padding-right: 14px; }
+    .cote-total { width: 50%; }
+    .total-banner { margin: 0; border: none; background: #0f766e; border-radius: 8px; }
+    .total-banner .tb-accent { display: none; }
+    .total-banner td { padding-top: 18px; padding-bottom: 18px; }
+    .total-banner .tb-label { color: #fff; white-space: normal; }
+    .total-banner .tb-value { background: transparent; font-size: 20px; }
+    .info-cards, .info-cards tbody, .info-cards tr, .info-cards td.info-cards-cell { display: block; width: auto; }
+    .info-cards { margin: 0; }
+    .info-cards td.info-cards-spacer { display: none; }
+    .info-card { border: none; border-left: 4px solid #d5e5e1; border-radius: 0; padding: 2px 12px; margin-bottom: 10px; }
+    .info-card .info-card-title { color: #0f766e; border-bottom: none; padding-bottom: 0; margin-bottom: 2px; }
+    .info-card .info-card-badge { display: none; }
+    .info-card .info-card-name { color: #134e44; }
+    .sign-row { border: none; margin-top: 20px; }
+    .sign-col.right-col { border-left: none; }
+    .sign-label { color: #0f766e; }
+    .thanks-banner { background: #ecfdf5; color: #0f766e; border-radius: 8px; }
+</style>
+
+<style th:if="${modeleFacture == 'ELEGANT'}">
+    /* Noir et doré, écriture à empattements. Informations avant le tableau, total centré, signatures en dernier. */
+    body { font-family: serif; color: #2b2620; }
+    .no-logo-info { background: none; font-size: 20px; color: #2b2620; }
+    .doc-title-wrap { margin: 10px 0 8px 0; }
+    .doc-title-wrap .title-dot { display: none; }
+    .doc-title-wrap .title-line { width: 70px; height: 1px; background: #a67c2d; }
+    .doc-title-wrap .doc-title-text { color: #2b2620; font-weight: normal; font-size: 25px; letter-spacing: 1px; margin: 0 22px; }
+    .parties-row { border: none; margin-bottom: 6px; }
+    .party-box { border-left: none; text-align: center; font-size: 13px; padding: 6px 10px; }
+    .party-box .party-label { font-weight: normal; font-style: italic; color: #8a6420; }
+    .party-box .party-name { color: #2b2620; }
+    .info-cards { margin: 0 0 16px 0; border-top: 3px double #a67c2d; border-bottom: 3px double #a67c2d; }
+    .info-card { border: none; border-radius: 0; font-size: 12.5px; text-align: center; }
+    .info-card .info-card-title { color: #8a6420; border-bottom: none; font-weight: normal; letter-spacing: 1px; margin-bottom: 0; padding-bottom: 2px; }
+    .info-card .info-card-badge { display: none; }
+    .info-card .info-card-name { color: #2b2620; }
+    .doc-table { border: none; border-bottom: 2px solid #a67c2d; font-size: 13px; }
+    .doc-table thead th { background: #2b2620; color: #ecd9ae; border: none; font-weight: normal; letter-spacing: 1px; }
+    .doc-table tbody td { border: none; border-bottom: 1px solid #e4d8b8; }
+    .doc-table tbody tr:nth-child(even) { background: #fbf7ec; }
+    .total-banner { width: 64%; margin: 18px auto 0 auto; border: 1px solid #a67c2d; border-radius: 0; }
+    .total-banner .tb-accent { display: none; }
+    .total-banner .tb-label { color: #2b2620; font-weight: normal; letter-spacing: 2px; text-align: right; }
+    .total-banner .tb-value { background: #fff; color: #8a6420; font-size: 21px; text-align: left; }
+    .thanks-banner { background: #fff; color: #8a6420; border-radius: 0; font-weight: normal; margin-top: 16px; }
+    .sign-row { border: none; border-top: 1px solid #a67c2d; border-radius: 0; margin-top: 10px; }
+    .sign-col.right-col { border-left: none; }
+    .sign-label { color: #2b2620; font-style: italic; font-weight: normal; }
+    .sign-row td { padding: 10px 14px 4px; }
+</style>
+
+<style th:if="${modeleFacture == 'SIMPLE'}">
+    /* Façon carnet de factures, en noir et blanc sans aplat (peu d'encre). Client ligne par ligne à gauche,
+       titre encadré à droite, total collé au tableau, informations en pied de page. */
+    body { color: #000; }
+    .no-logo-info { background: none; color: #000; font-size: 18px; padding: 4px; }
+    .cote-a-cote { width: 100%; border-collapse: collapse; page-break-inside: avoid; }
+    .cote-parties { width: 58%; vertical-align: top; padding-right: 20px; }
+    .cote-titre { width: 42%; vertical-align: middle; border: 2px solid #000; padding: 10px; }
+    .doc-title-wrap { margin: 0; white-space: normal; }
+    .doc-title-wrap .title-dot, .doc-title-wrap .title-line { display: none; }
+    .doc-title-wrap .doc-title-text { color: #000; font-size: 18px; line-height: 1.25; margin: 0; white-space: normal; }
+    .parties-row, .parties-row tbody, .parties-row tr, .parties-row td { display: block; width: auto; }
+    .parties-row { border: none; margin: 0; }
+    .party-box { border-left: none; border-bottom: 1px dotted #000; padding: 7px 2px 3px 2px; font-size: 13px; }
+    .party-box .party-label { color: #000; font-weight: normal; }
+    .party-box .party-name { color: #000; }
+    .doc-table { border: 1px solid #000; margin-top: 14px; }
+    .doc-table thead th { background: #fff; color: #000; border: 1px solid #000; border-bottom: 2px solid #000; padding: 7px 8px; }
+    .doc-table tbody td { border: 1px solid #000; padding: 6px 8px; }
+    .doc-table tbody tr:nth-child(even) { background: #fff; }
+    .total-banner { border: 2px solid #000; border-radius: 0; margin-top: 0; }
+    .total-banner .tb-accent { display: none; }
+    .total-banner .tb-label { color: #000; text-align: right; }
+    .total-banner .tb-value { background: #fff; color: #000; font-size: 18px; width: 32%; border-left: 1px solid #000; text-align: center; }
+    .sign-row { border: none; margin-top: 14px; }
+    .sign-col.right-col { border-left: none; }
+    .sign-label { color: #000; }
+    .info-cards { margin-top: 10px; border-top: 1px solid #000; }
+    .info-card { border: none; border-radius: 0; padding: 6px 2px; font-size: 10.5px; line-height: 1.45; }
+    .info-card .info-card-title { color: #000; border-bottom: none; padding-bottom: 0; margin-bottom: 2px; font-size: 10.5px; }
+    .info-card .info-card-badge { display: none; }
+    .info-card .info-card-name { color: #000; font-size: 11px; }
+    .thanks-banner { background: #fff; color: #000; margin-top: 4px; padding: 4px; font-weight: normal; border-radius: 0; }
+</style>
+
+<!-- Demi-feuille : tout est resserré pour qu'une petite facture tienne sur une page. -->
+<style th:if="${formatFacture == 'A5'}">
+    @page { size: 148mm 210mm; margin: 8mm; }
+    html body { margin: 0; }
+    .parties-row { margin-bottom: 8px; }
+    /* Mêmes proportions de logo qu'en A4. */
+    body .header { height: 126px; margin-bottom: 4px; }
+    body .no-logo-info { font-size: 13px; padding: 6px; }
+    body .doc-title-wrap { margin-bottom: 8px; }
+    td .doc-title-wrap { margin-bottom: 0; }
+    body .cote-a-cote.haut .cote-titre { padding: 8px 10px; }
+    body .doc-table { margin-top: 8px; }
+    body .doc-title-wrap .doc-title-text { font-size: 15px; letter-spacing: 1px; }
+    body .party-box { padding: 5px 7px; font-size: 10px; line-height: 1.4; }
+    body .doc-table { font-size: 10px; }
+    body .doc-table thead th { font-size: 9px; padding: 5px 4px; }
+    body .doc-table tbody td { padding: 4px 5px; }
+    body .doc-table .num-col { width: 22px; }
+    body .small, body small { font-size: 8.5px; }
+    body .total-banner td { padding: 6px 10px; }
+    body .total-banner .tb-label { font-size: 11px; }
+    body .total-banner .tb-value { font-size: 13px; }
+    body .tb-cart { width: 18px; height: 18px; }
+    body .info-card { padding: 6px 8px; font-size: 9.5px; line-height: 1.45; }
+    body .info-card .info-card-title { font-size: 9px; margin-bottom: 4px; padding-bottom: 3px; }
+    body .info-card .info-card-badge { width: 12px; height: 12px; line-height: 12px; font-size: 8px; }
+    body .info-card .info-card-name { font-size: 10.5px; }
+    body .signatures-heading { margin-top: 10px; font-size: 10px; padding-bottom: 3px; }
+    body .sign-row { margin-top: 8px; }
+    body .sign-row td { padding: 6px 8px 8px; font-size: 10px; }
+    body .sign-label { margin-bottom: 5px; }
+    .sign-stamp-col img { height: 50px !important; }
+    .sign-col img { height: 34px !important; }
+    body .thanks-banner { margin-top: 8px; padding: 5px; font-size: 10px; }
 </style>
 </th:block>
 </head>

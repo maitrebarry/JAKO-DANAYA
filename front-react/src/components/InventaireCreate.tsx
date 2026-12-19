@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import ChampNombre from './ChampNombre';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../contexts/UserContext';
 import Swal from 'sweetalert2';
 import * as inventaireApi from '../api/inventaire';
 import { withApi } from '../config/api';
+import Pagination, { decouper } from './Pagination';
+
+const PAR_PAGE = 50;
 
 const AUTH_HEADER = () => ({ Authorization: `Bearer ${localStorage.getItem('smb_token')}` });
 
@@ -14,6 +18,8 @@ const InventaireCreate: React.FC = () => {
   const [products, setProducts] = useState<any[]>([]);
   const [temps, setTemps] = useState<Record<number, { condCount?: number; unitCount?: number; qtePhysique?: number; ecart?: number }>>({});
   const [reference, setReference] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [dateInventaire, setDateInventaire] = useState(new Date().toISOString().slice(0, 16));
   const navigate = useNavigate();
   const { currentBoutique } = useUser();
@@ -34,6 +40,8 @@ const InventaireCreate: React.FC = () => {
   useEffect(() => {
     loadProductsForScope();
     setTemps({});
+    setSearch('');
+    setPage(1);
   }, [currentBoutique?.id, selectedMagasinId]);
 
   const fetchMagasins = async () => {
@@ -150,6 +158,11 @@ const InventaireCreate: React.FC = () => {
     }
   };
 
+  const filtres = products.filter(p => (p.nom || '').toLowerCase().includes(search.trim().toLowerCase()));
+  const { page: pageCourante, visibles } = decouper(filtres, page, PAR_PAGE);
+  // Les quantités saisies sont gardées d'une page à l'autre, même masquées par la recherche.
+  const nbSaisis = Object.values(temps).filter(t => (t.condCount || 0) > 0 || (t.unitCount || 0) > 0).length;
+
   return (
     <>
     <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
@@ -202,6 +215,10 @@ const InventaireCreate: React.FC = () => {
       <div className="card">
         <div className="card-header bg-primary text-white d-flex justify-content-between align-items-center"><h5 className="mb-0">Produit</h5></div>
         <div className="card-body">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <input type="search" className="form-control" style={{ maxWidth: 360 }} placeholder="Rechercher un produit..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+            <div className="text-muted">{nbSaisis} produit{nbSaisis > 1 ? 's' : ''} compté{nbSaisis > 1 ? 's' : ''} sur {products.length}</div>
+          </div>
           <div className="table-responsive">
             <table className="table table-bordered">
               <thead>
@@ -213,7 +230,7 @@ const InventaireCreate: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {products.map(p => {
+                {visibles.map(p => {
                   const nombreParCond = p.produit?.nombreUnitesParConditionnement ?? p.nombreUnitesParConditionnement ?? 1;
                   const tmp = temps[p.id] || {};
                   const totalUnits = (tmp.condCount || 0) * (nombreParCond || 1) + (tmp.unitCount || 0);
@@ -239,14 +256,14 @@ const InventaireCreate: React.FC = () => {
                             <div className="small text-muted mb-1">1 { (p.produit?.uniteConditionnement || p.produit?.unite?.libelle || 'emballage') } = {nombreParCond} unités</div>
                             <div className="row g-1">
                               <div className="col-4">
-                                <input type="number" min={0} className="form-control" placeholder={p.produit?.uniteConditionnement || p.produit?.unite?.libelle || 'Emballages'} value={tmp.condCount ?? ''} onChange={(e) => {
+                                <ChampNombre min={0} className="form-control" placeholder={p.produit?.uniteConditionnement || p.produit?.unite?.libelle || 'Emballages'} value={tmp.condCount ?? ''} onChange={(e) => {
                                   const cond = Number(e.target.value || 0);
                                   setTemps(prev => ({...prev, [p.id]: {...prev[p.id], condCount: cond}}));
                                 }} />
                                 <div className="small text-muted mt-1">Emballages</div>
                               </div>
                               <div className="col-4">
-                                <input type="number" min={0} className="form-control" placeholder="Unités supplémentaires" value={tmp.unitCount ?? ''} onChange={(e) => setTemps(prev => ({...prev, [p.id]: {...prev[p.id], unitCount: Number(e.target.value || 0)}}))} />
+                                <ChampNombre min={0} className="form-control" placeholder="Unités supplémentaires" value={tmp.unitCount ?? ''} onChange={(e) => setTemps(prev => ({...prev, [p.id]: {...prev[p.id], unitCount: Number(e.target.value || 0)}}))} />
                                 <div className="small text-muted mt-1">Unités supplémentaires (ajoutées aux unités issues des emballages)</div>
                               </div>
                               <div className="col-4">
@@ -257,7 +274,7 @@ const InventaireCreate: React.FC = () => {
                             <div className="mt-1 small text-muted">{(tmp.condCount || 0)} × {nombreParCond || 1} = {(tmp.condCount || 0) * (nombreParCond || 1)} unités — + {(tmp.unitCount || 0)} unités supplémentaires — Total: {(tmp.condCount || 0) * (nombreParCond || 1) + (tmp.unitCount || 0)} unités</div>
                           </div>
                         ) : (
-                          <input type="number" min={0} className="form-control" placeholder="Quantité" value={tmp.unitCount ?? ''} onChange={(e) => setTemps(prev => ({...prev, [p.id]: {...prev[p.id], unitCount: Number(e.target.value)}}))} />
+                          <ChampNombre min={0} className="form-control" placeholder="Quantité" value={tmp.unitCount ?? ''} onChange={(e) => setTemps(prev => ({...prev, [p.id]: {...prev[p.id], unitCount: Number(e.target.value)}}))} />
                         )}
                       </td>
                       <td>{ec}</td>
@@ -267,6 +284,7 @@ const InventaireCreate: React.FC = () => {
               </tbody>
             </table>
           </div>
+          <Pagination page={pageCourante} parPage={PAR_PAGE} total={filtres.length} libelle="Produits" onChange={setPage} />
 
           <div className="mt-3 d-flex justify-content-end">
             <button className="btn btn-primary" onClick={handleSubmit}>Valider</button>

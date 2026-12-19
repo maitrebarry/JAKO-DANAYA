@@ -8,6 +8,8 @@ import { useFormatMoney } from '../utils/currency';
 import { withApi, API, API_BASE } from '../config/api';
 import { createEmballage, updateEmballage, deleteEmballage } from '../api/produits';
 import '../assets/css/style_produit.css';
+import Pagination, { decouper } from './Pagination';
+import { enTeteBoutique } from '../config/boutiqueChoisie';
 
 interface EmballageRow {
   tempId: string;
@@ -16,6 +18,8 @@ interface EmballageRow {
   nombreUnites: string;
   estParDefaut: boolean;
 }
+
+const PAR_PAGE = 60;
 
 const Produits: React.FC = () => {
   const navigate = useNavigate();
@@ -104,6 +108,7 @@ const Produits: React.FC = () => {
   const selectedUnite = unites.find((u: any) => u.id.toString() === newProduit.uniteConditionnementId);
   const [search, setSearch] = useState('');
   const [filterUnite, setFilterUnite] = useState('');
+  const [page, setPage] = useState(1);
   const [imageType, setImageType] = useState<'url' | 'file'>('url');
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [showNombreUnites, setShowNombreUnites] = useState(false);
@@ -688,6 +693,9 @@ const Produits: React.FC = () => {
     return matchesSearch && matchesUnite;
   });
 
+  // Afficher des milliers de fiches d'un coup bloque le navigateur.
+  const { page: pageCourante, visibles } = decouper(filtered, page, PAR_PAGE);
+
   const isSuccessMessage = assignSuccess || /succès/i.test(message) || /réussi/i.test(message) || /reussi/i.test(message) || /import terminé/i.test(message);
 
   if (loading) return (
@@ -809,7 +817,7 @@ const Produits: React.FC = () => {
                               className="form-control ps-5"
                               placeholder="Rechercher un produit..."
                               value={search}
-                              onChange={(e) => setSearch(e.target.value)}
+                              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                             />
                             <span className="position-absolute top-50 product-show translate-middle-y">
                               <i className="bx bx-search"></i>
@@ -817,7 +825,7 @@ const Produits: React.FC = () => {
                           </div>
                         </div>
                         <div className="col-12">
-                          <select className="form-control" value={filterUnite} onChange={(e) => setFilterUnite(e.target.value)}>
+                          <select className="form-control" value={filterUnite} onChange={(e) => { setFilterUnite(e.target.value); setPage(1); }}>
                             <option value="">Toutes les unités</option>
                             {unites.map((unite: any) => (
                               <option key={unite.id} value={unite.id}>{unite.libelle}</option>
@@ -978,6 +986,7 @@ const Produits: React.FC = () => {
                     // use async import endpoint so server can provide parsing progress
                     xhr.open('POST', withApi('produits/import-async'), true);
                     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+                    Object.entries(enTeteBoutique() || {}).forEach(([nom, valeur]) => xhr.setRequestHeader(nom, valeur));
                     xhr.upload.onprogress = (e) => {
                       if (e.lengthComputable) {
                         const percentComplete = Math.round((e.loaded / e.total) * 100);
@@ -1186,13 +1195,14 @@ const Produits: React.FC = () => {
 
       {/* Affichage des produits en cartes */}
       <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 row-cols-xxl-5 product-grid">
-        {filtered.map((produit: any) => (
+        {visibles.map((produit: any) => (
           <div key={produit.id} className="col">
             <div className="card product-card position-relative">
               <div className="product-image-wrapper">
                 <img
                   src={resolveProductImage(produit.productImage)}
                   className="card-img-top"
+                  loading="lazy"
                   alt={produit.nomProduit}
                   onError={(e) => { e.currentTarget.src = 'https://via.placeholder.com/200x200?text=No+Image'; }}
                 />
@@ -1285,6 +1295,13 @@ const Produits: React.FC = () => {
           </div>
         )}
       </div>
+      <Pagination
+        page={pageCourante}
+        parPage={PAR_PAGE}
+        total={filtered.length}
+        libelle="Produits"
+        onChange={(p) => { setPage(p); window.scrollTo({ top: 0 }); }}
+      />
 
       <div className={`modal fade ${showModal ? 'show' : ''}`} style={{ display: showModal ? 'block' : 'none' }} tabIndex={-1}>
         <div className="modal-dialog modal-lg modal-fullscreen-sm-down">

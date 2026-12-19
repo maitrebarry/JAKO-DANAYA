@@ -17,6 +17,7 @@ import org.springframework.web.servlet.HandlerMapping;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -71,6 +72,15 @@ public class BoutiqueAccessInterceptor implements HandlerInterceptor {
     /** /api/{ressource}/{variable} : la première variable désigne l'élément demandé. */
     private static final Pattern RESOURCE = Pattern.compile("^/api/([a-z-]+)/\\{(\\w+)}(/.*)?$");
 
+    public static final String CHOISIR_BOUTIQUE = "Choisissez d'abord une boutique en haut de l'écran";
+
+    /** Créations rattachées à la boutique de l'utilisateur : impossibles sans savoir laquelle. */
+    private static final Set<String> BOUTIQUE_REQUISE = Set.of(
+            "/api/produits", "/api/produits/create", "/api/produits/import", "/api/produits/import-async",
+            "/api/stocks", "/api/ventes", "/api/ventes/full", "/api/ventes/cash", "/api/ventes/{venteId}/livraisons",
+            "/api/commandes-clients", "/api/commandes-fournisseurs", "/api/commandes-fournisseurs/{id}/paiement",
+            "/api/receptions", "/api/depenses", "/api/utilisation-pertes", "/api/mouvements", "/api/mouvements/utilisations");
+
     private final EntityManager entityManager;
     private final UtilisateurRepository utilisateurRepository;
 
@@ -86,13 +96,41 @@ public class BoutiqueAccessInterceptor implements HandlerInterceptor {
 
         // Chargé seulement si la requête désigne réellement une donnée à contrôler.
         CurrentUser current = new CurrentUser(auth.getName());
-        if (isAllowed(request, current)) return true;
+        if (isAllowed(request, current)) return boutiqueConnue(request, response, current);
 
         logger.warn("Accès refusé (autre boutique) : utilisateur id={} {} {}", current.id(), request.getMethod(), request.getRequestURI());
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("application/json;charset=UTF-8");
         response.getWriter().write("{\"error\":\"Accès refusé : cette donnée appartient à une autre boutique\"}");
         return false;
+    }
+
+    /** Un superadmin qui enregistre quelque chose doit le faire dans une boutique précise. */
+    private boolean boutiqueConnue(HttpServletRequest request, HttpServletResponse response, CurrentUser current) throws Exception {
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (pattern == null || "GET".equals(request.getMethod()) || !current.isSuperAdmin()) return true;
+
+        Long proprietaire = proprietaire(request, pattern.toString());
+        if (proprietaire != null) request.setAttribute(BoutiqueChoisie.ATTRIBUT_PROPRIETAIRE, proprietaire);
+        if (!"POST".equals(request.getMethod()) || !BOUTIQUE_REQUISE.contains(pattern.toString())
+                || BoutiqueChoisie.de(request) != null) return true;
+
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"error\":\"" + CHOISIR_BOUTIQUE + "\",\"message\":\"" + CHOISIR_BOUTIQUE + "\"}");
+        return false;
+    }
+
+    private Long proprietaire(HttpServletRequest request, String pattern) {
+        Matcher m = RESOURCE.matcher(pattern);
+        if (!m.matches() || "reference".equals(m.group(2))) return null;
+        @SuppressWarnings("unchecked")
+        Map<String, String> vars = (Map<String, String>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+        Long id = vars == null ? null : toLong(vars.get(m.group(2)));
+        String query = OWNER_QUERIES.get(m.group(1));
+        if (id == null || query == null) return null;
+        List<Long> owners = entityManager.createQuery(query, Long.class).setParameter("id", id).getResultList();
+        return owners.isEmpty() ? null : owners.get(0);
     }
 
     private boolean isAllowed(HttpServletRequest request, CurrentUser current) {

@@ -32,6 +32,13 @@ public class Boutique {
     @Column(name = "option_revendeur")
     private Boolean optionRevendeur;
 
+    // Présentation des documents PDF : voir ModeleFacture. Vide = modèle classique en A4.
+    @Column(name = "modele_facture", length = 20)
+    private String modeleFacture;
+
+    @Column(name = "format_facture", length = 5)
+    private String formatFacture;
+
     @ManyToOne
     @JoinColumn(name = "id_pays")
     private Pays pays;

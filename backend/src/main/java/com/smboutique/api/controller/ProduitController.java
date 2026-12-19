@@ -113,7 +113,7 @@ public class ProduitController {
             return List.of(); // Return empty list if no permission
         }
         List<Produit> produits;
-        if (isSuperAdmin(user)) {
+        if (isSuperAdmin(user) && user.getBoutique() == null) {
             produits = produitService.findAll();
         } else {
             produits = produitService.findByBoutiqueId(user.getBoutique().getId());

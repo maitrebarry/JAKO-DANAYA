@@ -115,7 +115,8 @@ public class StockController {
     public List<StockDTO> getAllStocks(@RequestParam(value = "level", required = false) String level,
                                         @RequestParam(value = "magasinId", required = false) Long magasinId) {
         Utilisateur current = getCurrentUser();
-        if (!hasPermission(current, "INVENTAIRE_LECTURE")) {
+        // Un vendeur doit voir le stock pour vendre, même sans droit sur le menu Inventaire.
+        if (!hasPermission(current, "INVENTAIRE_LECTURE") && !hasPermission(current, "VENTE_CREER")) {
             return List.of(); // Return empty list if no permission
         }
 
@@ -132,7 +133,7 @@ public class StockController {
             } else {
                 stocks = stockService.getStocksByMagasin(magasinId);
             }
-        } else if (isSuperAdmin(current)) {
+        } else if (isSuperAdmin(current) && current.getBoutique() == null) {
             stocks = stockService.getAllStocks();
         } else if (current.getBoutique() != null) {
             if ("boutique".equalsIgnoreCase(level)) {

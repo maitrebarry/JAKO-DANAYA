@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import EnTetePage from './EnTetePage';
+import { TRAVAIL_TERMINE } from './MiseAJour';
 import Swal from 'sweetalert2';
+import ProduitsEnRupture from './ProduitsEnRupture';
 import SearchableSelect from './SearchableSelect';
 import RequirePermission from './RequirePermission';
 import { useFormatMoney } from '../utils/currency';
@@ -34,7 +36,6 @@ const lineMultiplier = (l: Line): number => {
 };
 
 const VenteEnEspece: React.FC = () => {
-  const navigate = useNavigate();
   const [stocks, setStocks] = useState<any[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [nomClient, setNomClient] = useState<string>('Clients divers');
@@ -219,6 +220,11 @@ const VenteEnEspece: React.FC = () => {
       errors.push('Veuillez ajouter au moins un produit avec une quantité valide.');
     }
 
+    // Une ligne à 0 serait retirée de la vente sans prévenir : on la signale.
+    lines.filter(l => l.id_stock && computeLineQuantiteReelle(l) <= 0).forEach(l => {
+      errors.push(`Quantité à renseigner pour ${l.designation || 'un produit'} (ou retirez-le du panier).`);
+    });
+
     // Check stock availability and magasin restriction
     validLines.forEach(l => {
       const stock = stocks.find(s => s.id === l.id_stock);
@@ -246,11 +252,6 @@ const VenteEnEspece: React.FC = () => {
         }
         if (l.quantiteConditionnement == null || l.quantiteConditionnement < 1) {
           errors.push(`Quantité de conditionnements invalide pour ${(stock.produit && (stock.produit.nomProduit || stock.produit.nom)) || ''}.`);
-        } else {
-          const totalOpen = (l.quantiteConditionnement || 0) * (mult || 1);
-          if ((l.quantite || 0) <= 0 || (l.quantite || 0) > totalOpen) {
-            errors.push(`Quantité vendue invalide pour ${(stock.produit && (stock.produit.nomProduit || stock.produit.nom)) || ''} (max ouvrable: ${totalOpen}).`);
-          }
         }
       }
     });
@@ -353,6 +354,7 @@ const VenteEnEspece: React.FC = () => {
         setDateVente(localDt);
         // refresh stocks in case quantities changed
         await fetchStocksByLocation();
+        window.dispatchEvent(new Event(TRAVAIL_TERMINE));
       } else {
         const err = await res.json().catch(() => null);
         console.debug('create vente cash failed', { status: res.status, body: err });
@@ -374,22 +376,7 @@ const VenteEnEspece: React.FC = () => {
                 <h5>Vente En Espece</h5>
               </div>
               <div className="card-body">
-                <div className="page-breadcrumb d-flex flex-column flex-sm-row align-items-start align-items-sm-center mb-3">
-                  <div className="breadcrumb-title pe-3">Vente</div>
-                  <div className="ps-0 ps-sm-3 mt-2 mt-sm-0">
-                    <nav aria-label="breadcrumb">
-                      <ol className="breadcrumb mb-0 p-0">
-                        <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-                        <li className="breadcrumb-item active" aria-current="page">Vente En Direct</li>
-                      </ol>
-                    </nav>
-                  </div>
-                  <div className="ms-sm-auto mt-2 mt-sm-0">
-                    <div className="btn-group">
-                      <button className="btn btn-outline-primary me-2" onClick={() => navigate('/ventes/especes')}>Liste Ventes</button>
-                    </div>
-                  </div>
-                </div>
+                <EnTetePage retour="/ventes/especes" libelleRetour="Liste des ventes" />
               <form onSubmit={handleSubmit}>
                 <div className="mb-3 row">
                   <div className="col-md-3">
@@ -499,37 +486,9 @@ const VenteEnEspece: React.FC = () => {
                           </div>
                         </div>
                       </div>
-                      {stocks.filter(s => (s.quantiteDisponible || 0) === 0).length > 0 ? (
-                        <div className="mt-3">
-                          <h6 className="text-muted mb-2">Détails produits en rupture de stock :</h6>
-                          <div className="row">
-                            {stocks.filter(s => (s.quantiteDisponible || 0) === 0).slice(0, 6).map(s => (
-                              <div key={s.id} className="col-md-6 mb-2">
-                                <button
-                                  type="button"
-                                  className="btn btn-light w-100 d-flex justify-content-between align-items-center p-2 border rounded text-start"
-                                  onClick={() => handleProductSelect(String(s.id))}
-                                  title="Ajouter au panier"
-                                >
-                                  <div>
-                                    <strong>{s.produit?.nomProduit || s.produit?.nom || `Stock ${s.id}`}</strong>
-                                    <br />
-                                    <small className="text-muted">Stock indisponible</small>
-                                  </div>
-                                  <div>
-                                    <span className="badge bg-danger">Stock: {s.quantiteDisponible ?? 0}</span>
-                                    <span className="badge bg-success ms-1">Ajouter</span>
-                                  </div>
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-3">
-                          <h6 className="text-muted mb-2">Aucun produit en rupture de stock</h6>
-                        </div>
-                      )}
+                      <ProduitsEnRupture
+                        produits={stocks.filter(s => (s.quantiteDisponible || 0) === 0).map(s => ({ id: s.id, nom: s.produit?.nomProduit || s.produit?.nom || `Stock ${s.id}` }))}
+                      />
                     </div>
                   </div>
 
@@ -629,12 +588,12 @@ const VenteEnEspece: React.FC = () => {
                                         const unitRaw = chosen?.uniteLibelle ?? l.produit?.unite?.libelle ?? 'cond';
                                         const unit = typeof unitRaw === 'string' ? unitRaw : String(unitRaw);
                                         const unitPlural = (q > 1 && !unit.toLowerCase().endsWith('s')) ? `${unit}s` : unit;
-                                        return `${q} ${unitPlural} ≈ ${qreelle} unités — Vendu: ${l.quantite || 0} unités`;
+                                        return `${q} ${unitPlural} ≈ ${qreelle} unités`;
                                       })() : (() => {
                                         const stock = stocks.find(st => st.id === l.id_stock);
                                         if (!stock) return `Réel: ${qreelle}`;
                                         // compute total units for the same stock across lines (including this one)
-                                        const totalUnits = lines.reduce((s, ln) => s + (computeLineQuantiteReelle(ln) || 0), 0);
+                                        const totalUnits = lines.filter(ln => ln.id_stock === l.id_stock).reduce((s, ln) => s + (computeLineQuantiteReelle(ln) || 0), 0);
                                         const stockAfter = (stock.quantiteDisponible || 0) - totalUnits;
                                         const mult = stock.produit?.nombreUnitesParConditionnement || 1;
                                         if (mult > 1) {
@@ -682,10 +641,24 @@ const VenteEnEspece: React.FC = () => {
                             </tbody>
                             <tfoot>
                               <tr>
-                                <td colSpan={3} className="text-end fw-bold">Total :</td>
-                                <td className="fw-bold">{formatFCFA(computeTotal())}</td>
+                                <td colSpan={optionRevendeur ? 5 : 4} className="text-end fw-bold">Total ({lines.length} produit{lines.length > 1 ? 's' : ''}) :</td>
+                                <td className="fw-bold">{formatFCFA(computeSubtotal())}</td>
                                 <td></td>
                               </tr>
+                              {!!remise && (
+                                <>
+                                  <tr>
+                                    <td colSpan={optionRevendeur ? 5 : 4} className="text-end">Remise :</td>
+                                    <td>- {formatFCFA(remise)}</td>
+                                    <td></td>
+                                  </tr>
+                                  <tr>
+                                    <td colSpan={optionRevendeur ? 5 : 4} className="text-end fw-bold">Net à payer :</td>
+                                    <td className="fw-bold">{formatFCFA(computeTotal())}</td>
+                                    <td></td>
+                                  </tr>
+                                </>
+                              )}
                             </tfoot>
                           </table>
                         </div>

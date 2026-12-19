@@ -40,7 +40,7 @@ const Layout = ({ children }: LayoutProps) => {
   const closeSidebar = () => setSidebarOpen(false);
   const toggleSidebar = () => setSidebarOpen(s => !s);
 
-  const { user, roles = [] } = useUser();
+  const { user, roles = [], currentBoutique } = useUser();
 
   const normalizeRoleName = (value?: string | null) =>
     (value || '')
@@ -342,7 +342,8 @@ const Layout = ({ children }: LayoutProps) => {
                 </button>
               </div>
             )}
-            {children}
+            {/* Changer de boutique recharge la page affichée avec les données de la nouvelle boutique */}
+            <React.Fragment key={isSuperAdmin ? currentBoutique?.id ?? 'toutes' : 'sienne'}>{children}</React.Fragment>
           </div>
         </div>
         <Footer />
@@ -627,7 +628,7 @@ const Topbar = ({ toggleSidebar, isMobile, sidebarOpen }: { toggleSidebar?: () =
                   href="#"
                   onClick={(e) => { e.preventDefault(); handleLogout(); }}
                 >
-                  <i className="ti ti-logout-2 me-2 fs-17 align-middle" aria-hidden />
+                  <i className="ti ti-logout me-2 fs-17 align-middle" aria-hidden />
                   <span className="align-middle">Déconnexion</span>
                 </a>
               </li>
@@ -928,7 +929,7 @@ const Sidebar = ({ isOpen = true, isMobile = false, closeSidebar = () => {} }: {
           className="side-nav-link text-danger fw-semibold"
           onClick={(e) => { e.preventDefault(); handleSidebarLogout(); }}
         >
-          <span className="menu-icon"><i className="ti ti-logout-2"></i></span>
+          <span className="menu-icon"><i className="ti ti-logout"></i></span>
           <span className="menu-text">Déconnexion</span>
         </a>
       </div>

@@ -4,6 +4,11 @@ import './index.css'
 import './styles/ubold-theme.css'
 import App from './App'
 import { registerServiceWorker } from './registerServiceWorker'
+import { installerBoutiqueChoisie } from './config/boutiqueChoisie'
+import { bloquerMoletteSurNombres } from './config/moletteNombres'
+
+installerBoutiqueChoisie();
+bloquerMoletteSurNombres();
 
 // Global handlers to surface unhandled errors/rejections in development
 window.addEventListener('error', (ev) => {

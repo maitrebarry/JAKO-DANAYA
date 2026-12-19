@@ -50,6 +50,11 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             authorities.add(new SimpleGrantedAuthority("ROLE_" + utilisateur.getTypeUtilisateur()));
         }
 
+        // Le rôle enregistré s'appelle "ADMIN", les contrôles d'accès attendent "ADMINISTRATEUR".
+        if (Delegation.estAdministrateur(utilisateur)) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + RoleConstants.ADMINISTRATEUR));
+        }
+
         // Ajouter les permissions directes de l'utilisateur
         if (utilisateur.getPermissions() != null) {
             for (Permission permission : utilisateur.getPermissions()) {

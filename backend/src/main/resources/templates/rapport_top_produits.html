@@ -5,7 +5,7 @@
     <title>Top Produits</title>
     <th:block th:replace="fragments/receipt_style :: styles"></th:block>
 </head>
-<body>
+<body th:replace="~{fragments/dispositions :: page(~{::.header}, ~{::.doc-title-wrap}, ~{::.parties-row}, ~{::.doc-table}, ~{}, ~{}, ~{::.signatures-heading}, ~{::.sign-row}, ~{::.thanks-banner})}">
 <div th:if="${logoBase64 != null}" class="header bg-logo" th:style="'background-image: url(' + ${logoBase64} + ');'"></div>
 <div th:if="${logoBase64 == null}" class="header"><div class="no-logo-info"><strong th:text="${boutiqueNom}"></strong></div></div>
 

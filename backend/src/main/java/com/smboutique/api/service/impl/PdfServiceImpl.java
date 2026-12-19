@@ -94,8 +94,10 @@ public class PdfServiceImpl implements PdfService {
         }
     }
 
-    /** Expose cachet + signature de la boutique aux templates (bas de page). Null-safe. */
+    /** Expose cachet, signature, modèle et format de facture de la boutique aux templates. Null-safe. */
     private void applyCachetSignature(Context ctx, com.smboutique.api.model.Boutique b) {
+        ctx.setVariable("modeleFacture", com.smboutique.api.model.ModeleFacture.modele(b));
+        ctx.setVariable("formatFacture", com.smboutique.api.model.ModeleFacture.format(b));
         ctx.setVariable("cachetBase64", b != null ? brandingDataUri(b.getCachet()) : null);
         ctx.setVariable("signatureBase64", b != null ? brandingDataUri(b.getSignature()) : null);
     }
@@ -375,6 +377,43 @@ public class PdfServiceImpl implements PdfService {
         log.info("writeHtmlPdf finished for {} by {}", filename, currentUser);
     }
 
+    @Override
+    public void writeApercuModele(com.smboutique.api.model.Boutique b, String modele, String format, com.smboutique.api.util.LogoImage nouveauLogo, HttpServletResponse response) throws IOException {
+        ClassLoaderTemplateResolver resolver = new ClassLoaderTemplateResolver();
+        resolver.setPrefix("/templates/");
+        resolver.setSuffix(".html");
+        resolver.setTemplateMode("HTML");
+        resolver.setCharacterEncoding("UTF-8");
+        TemplateEngine engine = new TemplateEngine();
+        engine.setTemplateResolver(resolver);
+
+        Context ctx = new Context();
+        applyCachetSignature(ctx, b);
+        ctx.setVariable("modeleFacture", modele);
+        ctx.setVariable("formatFacture", format);
+        ctx.setVariable("logoBase64", nouveauLogo != null ? nouveauLogo.dataUri() : brandingDataUri(b.getLogo()));
+        ctx.setVariable("boutiqueNom", b.getNom());
+        ctx.setVariable("boutiqueTelephone", b.getTelephoneLocal());
+        ctx.setVariable("boutiqueAdresse", b.getAdresse());
+        ctx.setVariable("dateVenteFormatted", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        String devise = " " + sanitizeCurrencySymbol(b.getPays() != null ? b.getPays().getDeviseSymbole() : null);
+        ctx.setVariable("vente", java.util.Map.of("id", 0, "nomClient", "Client exemple"));
+        ctx.setVariable("lignes", java.util.List.of(
+                ligneExemple("Riz parfumé 25 kg", "2 Sac", "15 000" + devise, "30 000" + devise),
+                ligneExemple("Huile végétale 5 L", "4 U", "6 500" + devise, "26 000" + devise),
+                ligneExemple("Savon de ménage", "3 Carton", "8 000" + devise, "24 000" + devise)));
+        ctx.setVariable("venteMontantTotalLabel", "80 000" + devise);
+        ctx.setVariable("venteRemiseLabel", "0" + devise);
+        ctx.setVariable("venteNetAPayerLabel", "80 000" + devise);
+        ctx.setVariable("venteMontantRecuLabel", "100 000" + devise);
+        ctx.setVariable("venteMonnaieRembourseLabel", "20 000" + devise);
+        writeHtmlPdf("modele_" + modele.toLowerCase(java.util.Locale.ROOT) + ".pdf", engine.process("vente_espece", ctx), response);
+    }
+
+    private static java.util.Map<String, Object> ligneExemple(String nom, String qte, String prix, String montant) {
+        return java.util.Map.of("designation", nom, "qteLabel", qte, "prixLabel", prix, "montantLabel", montant);
+    }
+
     private String sanitizeCurrencySymbol(String s) {
         try {
             if (s == null) return "FCFA";
@@ -467,6 +506,7 @@ public class PdfServiceImpl implements PdfService {
             }
             ctx.setVariable("logoBase64", logoData);
             applyCachetSignature(ctx, b);
+            ctx.setVariable("formatFacture", "A4"); // tableaux larges
             ctx.setVariable("boutiqueNom", boutiqueNom);
             ctx.setVariable("boutiqueTelephone", boutiqueTelephone);
             ctx.setVariable("boutiqueAdresse", boutiqueAdresse);
@@ -512,6 +552,7 @@ public class PdfServiceImpl implements PdfService {
             }
             ctx.setVariable("logoBase64", logoData);
             applyCachetSignature(ctx, b);
+            ctx.setVariable("formatFacture", "A4"); // tableaux larges
         }
 
         String html = templateEngine.process("rapport_stock", ctx);
@@ -553,6 +594,7 @@ public class PdfServiceImpl implements PdfService {
             }
             ctx.setVariable("logoBase64", logoData);
             applyCachetSignature(ctx, b);
+            ctx.setVariable("formatFacture", "A4"); // tableaux larges
 
             String boutiqueNom = "";
             String boutiqueTelephone = "";
@@ -610,6 +652,7 @@ public class PdfServiceImpl implements PdfService {
             }
             ctx.setVariable("logoBase64", logoData);
             applyCachetSignature(ctx, b);
+            ctx.setVariable("formatFacture", "A4"); // tableaux larges
         }
 
         String html = templateEngine.process("rapport_top_produits", ctx);
@@ -652,6 +695,13 @@ public class PdfServiceImpl implements PdfService {
             Context ctx = new Context();
             ctx.setVariable("inventaire", inv);
             ctx.setVariable("lignes", lignes);
+            ctx.setVariable("logoBase64", inv.getBoutique() != null ? brandingDataUri(inv.getBoutique().getLogo()) : null);
+            ctx.setVariable("reference", inv.getReference());
+            ctx.setVariable("par", inv.getUtilisateur() == null ? ""
+                    : java.util.stream.Stream.of(inv.getUtilisateur().getPrenom(), inv.getUtilisateur().getNom())
+                            .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" ")));
+            ctx.setVariable("dateInventaireFormatted", inv.getDateInventaire() == null ? ""
+                    : inv.getDateInventaire().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
 
             // safe boutique display fields and resolved currency symbol
             try {
@@ -674,6 +724,7 @@ public class PdfServiceImpl implements PdfService {
                 ctx.setVariable("boutiqueAdresse", boutiqueAdresse);
                 ctx.setVariable("deviseSymbole", deviseSymbole);
                 applyCachetSignature(ctx, b);
+                ctx.setVariable("formatFacture", "A4"); // tableaux larges
             } catch (Exception ignore) {}
 
             // Compute the total montant across all inventory lines and expose to the template (and a preformatted label like in commande_pdf)

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useUser } from '../contexts/UserContext';
@@ -6,6 +7,7 @@ import useHasPermission from '../contexts/useHasPermission';
 import { formatServerDate } from '../utils/date';
 import { API, withApi } from '../config/api';
 import { useFormatMoney } from '../utils/currency';
+import Pagination, { decouper } from './Pagination';
 
 interface Item {
   id: number;
@@ -22,18 +24,23 @@ interface Item {
   lignes?: string[];
 }
 
+// Afficher toutes les ventes d'un coup bloquait le navigateur sur les longues listes.
+const PAR_PAGE = 50;
+
 const VentesEspeces: React.FC = () => {
   const { currentBoutique, logout } = useUser();
   const fmt = useFormatMoney();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
   const navigate = useNavigate();
 
   const canAnnulerPaiement = useHasPermission('PAIEMENT_ANNULATION') || useHasPermission('PAIEMENT_SUPPRESSION');
 
   useEffect(() => {
     console.debug('VentesEspeces: currentBoutique=', currentBoutique);
+    setPage(1);
     if (currentBoutique) fetchEspeces();
   }, [currentBoutique]);
 
@@ -41,7 +48,7 @@ const VentesEspeces: React.FC = () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('smb_token');
-      const endpoint = `historique/ventes/especes/boutique/${currentBoutique?.id}`;
+      const endpoint = `historique/ventes/especes/boutique/${currentBoutique?.id}?lignes=false`;
       console.debug('fetchEspeces: token present?', !!token, 'endpoint=', endpoint);
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const res = await fetch(withApi(endpoint), { headers });
@@ -167,7 +174,10 @@ const VentesEspeces: React.FC = () => {
     if (error) return <p className="text-danger">{error}</p>;
     if (!currentBoutique) return <p className="text-muted">Aucune boutique sélectionnée.</p>;
 
+    const { page: pageCourante, visibles } = decouper(items, page, PAR_PAGE);
+
     return (
+      <>
       <div className="table-responsive">
         <table className="table table-striped table-bordered">
           <thead>
@@ -180,7 +190,7 @@ const VentesEspeces: React.FC = () => {
             </tr>
           </thead>
           <tbody>
-            {items.map(it => (
+            {visibles.map(it => (
               <React.Fragment key={it.id}>
                 <tr>
                   <td>{formatServerDate((it as any).dateIso || it.date || '')}</td>
@@ -188,15 +198,14 @@ const VentesEspeces: React.FC = () => {
                   <td>{it.responsable ?? '-'}</td>
                   <td>{it.montant != null ? fmt(it.montant) : '-'}</td>
                   <td>
-                    <button className={`btn btn-sm btn-outline-primary me-1 ${((it.type === 'VENTE') || it.referenceCommandeId) ? '' : 'disabled'}`} title={((it.type === 'VENTE') || it.referenceCommandeId) ? 'Aperçu' : 'Détail indisponible'} onClick={() => {
-                      if (it.type === 'VENTE') {
-                        navigate(`/ventes/espece/appercu/${it.id}`);
-                      } else if (it.referenceCommandeId) {
-                        navigate(`/ventes/appercu/${it.referenceCommandeId}`);
-                      }
-                    }}><i className="ri-eye-line"></i></button>
-                    <button className="btn btn-sm btn-outline-success me-1" title="Imprimer" onClick={() => generatePdfForItem(it)}><i className="ri-printer-line"></i></button>
-                    {canAnnulerPaiement && <button className="btn btn-sm btn-outline-danger" title="Supprimer" onClick={() => handleDeleteItem(it)}><i className="ri-delete-bin-line"></i></button>}
+                    {(it.type === 'VENTE' || it.referenceCommandeId) && (
+                      <button className="btn btn-sm btn-outline-primary me-1" onClick={() => {
+                        if (it.type === 'VENTE') navigate(`/ventes/espece/appercu/${it.id}`);
+                        else navigate(`/commandes-clients/appercu/${it.referenceCommandeId}`, { state: { retour: '/ventes/especes', libelleRetour: 'Liste des ventes' } });
+                      }}><i className="ri-eye-line"></i> Voir</button>
+                    )}
+                    <button className="btn btn-sm btn-outline-success me-1" onClick={() => generatePdfForItem(it)}><i className="ri-printer-line"></i> Imprimer</button>
+                    {canAnnulerPaiement && <button className="btn btn-sm btn-outline-danger" onClick={() => handleDeleteItem(it)}><i className="ri-delete-bin-line"></i> Supprimer</button>}
                   </td>
                 </tr>
               </React.Fragment>
@@ -204,22 +213,14 @@ const VentesEspeces: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <Pagination page={pageCourante} parPage={PAR_PAGE} total={items.length} libelle="Ventes" onChange={setPage} />
+      </>
     );
   };
 
   return (
     <div className="container-fluid">
-      <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-        <div className="breadcrumb-title pe-3">Ventes</div>
-        <div className="ps-3">
-          <nav aria-label="breadcrumb">
-            <ol className="breadcrumb mb-0 p-0">
-              <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-              <li className="breadcrumb-item active" aria-current="page">Ventes en Espèces</li>
-            </ol>
-          </nav>
-        </div>
-      </div>
+      <EnTetePage retour="/dashboard" libelleRetour="Accueil" />
 
       <div className="card">
         <div className="card-body">
@@ -232,9 +233,6 @@ const VentesEspeces: React.FC = () => {
             </div>
           </div>
 
-          {loading && <p>Chargement...</p>}
-          {!loading && error && <p className="text-danger">{error}</p>}
-          {!loading && !error && !currentBoutique && <p className="text-muted">Aucune boutique sélectionnée.</p>}
           {renderBody()}
         </div>
       </div>

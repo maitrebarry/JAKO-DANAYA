@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useFormatMoney } from '../utils/currency';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router-dom';
 import SearchableSelect from './SearchableSelect';
 import { toDatetimeLocalInput } from '../utils/date';
 import Swal from 'sweetalert2';
+import ProduitsEnRupture from './ProduitsEnRupture';
 import { useNavigate } from 'react-router-dom';
 import useHasPermission from '../contexts/useHasPermission';
 import RequirePermission from './RequirePermission';
@@ -545,16 +547,16 @@ const CommandeClient: React.FC = () => {
     }));
   }; 
 
-  const updateConditionnementQuantity = (uid: string, quantiteConditionnement: number) => {
+  const updateConditionnementQuantity = (uid: string, quantiteConditionnement: number | '') => {
     setCart(prev => prev.map(item => {
       if (item.uid !== uid) return item;
       if (!item.venteParConditionnement) return item;
       const stock = stocks.find(s => s.id === item.id_stock);
       const multiplier = multiplierForItem(item, stock);
-      const realQ = quantiteConditionnement * (multiplier || 1);
+      const realQ = (Number(quantiteConditionnement) || 0) * (multiplier || 1);
       const newMontant = item.prix * realQ;
       // Keep quantite in units for stock-impact and history
-      const updated = { ...item, quantiteConditionnement, quantite: realQ, montant: newMontant };
+      const updated = { ...item, quantiteConditionnement: quantiteConditionnement as any, quantite: realQ, montant: newMontant };
       if (process.env.NODE_ENV !== 'production') console.debug('updateConditionnementQuantity', { uid, quantiteConditionnement, multiplier, updated });
       return updated;
     }));
@@ -1010,29 +1012,13 @@ const CommandeClient: React.FC = () => {
             </div>
             <div className="card-body">
               {/* Breadcrumb */}
-              <div className="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-                <div className="breadcrumb-title pe-3">Commande</div>
-                <div className="ps-3">
-                  <nav aria-label="breadcrumb">
-                    <ol className="breadcrumb mb-0 p-0">
-                      <li className="breadcrumb-item"><a href="#"><i className="bx bx-home-alt"></i></a></li>
-                      <li className="breadcrumb-item active" aria-current="page">Commande Client</li>
-                    </ol>
-                  </nav>
-                </div> 
-                <div className="ms-auto">
-                  <div className="btn-group">
-                    <button className="btn btn-outline-primary mb-3 mb-lg-0 me-2" onClick={() => navigate('/liste-commandes?mode=vente')}>
-                      <i className='bx bx-list-ul'></i> Liste Commande
-                    </button>
-                    {isEditMode && id && (
-                      <button className="btn btn-outline-secondary mb-3 mb-lg-0 me-2" onClick={() => openPdfPrint(parseInt(id))}>
-                        <i className='bx bx-printer'></i> Imprimer
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <EnTetePage retour="/liste-commandes?mode=vente" libelleRetour="Liste des commandes clients">
+                {isEditMode && id && (
+                  <button className="btn btn-outline-secondary" onClick={() => openPdfPrint(parseInt(id))}>
+                    <i className='bx bx-printer'></i> Imprimer
+                  </button>
+                )}
+              </EnTetePage>
               {/* End breadcrumb */}
               <hr />
               <div className="row mb-3">
@@ -1174,40 +1160,9 @@ const CommandeClient: React.FC = () => {
                         </div>
                       </div>
                       
-                      {zeroStockDetails.length > 0 ? (
-                        <div className="mt-3">
-                          <h6 className="text-muted mb-2">Détails produits en rupture de stock :</h6>
-                          <div className="row">
-                            {zeroStockDetails.slice(0, 6).map(stock => (
-                              <div key={stock.id} className="col-md-6 mb-2">
-                                <button
-                                  type="button"
-                                  className="btn btn-light w-100 d-flex justify-content-between align-items-center p-2 border rounded text-start"
-                                  onClick={() => handleProductSelect(String(stock.id))}
-                                  title="Ajouter au panier"
-                                >
-                                  <div>
-                                    <strong>{getProductDisplayName(stock)}</strong>
-                                    <br />
-                                    <small className="text-muted">{fmt(Number(stock.produit?.prixAchat ?? 0))}</small>
-                                  </div>
-                                  <div>
-                                    <span className="badge bg-primary me-1">{stock.magasin?.nom || stock.magasin?.nomMagasin || stock.magasin?.magasinId || 'Dépôt boutique'}</span>
-                                    <span className="badge bg-danger">
-                                      Stock: {stock.quantiteDisponible ?? 0}
-                                    </span>
-                                    <span className="badge bg-success ms-1">Ajouter</span>
-                                  </div>
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-3">
-                          <h6 className="text-muted mb-2">Aucun produit en rupture de stock</h6>
-                        </div>
-                      )}
+                      <ProduitsEnRupture
+                        produits={zeroStockDetails.map(s => ({ id: s.id, nom: getProductDisplayName(s), depot: String(s.magasin?.nom || s.magasin?.nomMagasin || 'Dépôt boutique') }))}
+                      />
                     </div>
                 </div>
                 <div className="col-12">
@@ -1251,7 +1206,7 @@ const CommandeClient: React.FC = () => {
                                           value={item.quantite ?? ''}
                                           min="1"
                                           placeholder={`ex: 6`}
-                                          onChange={(e) => updateQuantity(item.uid, e.target.value === '' ? '' : parseInt(e.target.value) || 1)}
+                                          onChange={(e) => updateQuantity(item.uid, e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
                                           style={{ width: 100 }}
                                         />
                                         </>); })() : null}
@@ -1281,7 +1236,7 @@ const CommandeClient: React.FC = () => {
                                                 ))}
                                               </select>
                                             )}
-                                            <label className="small">Qté ({itemUnitLabel})</label><input type="number" className="form-control" value={item.quantiteConditionnement ?? 1} min={1} onChange={(e) => updateConditionnementQuantity(item.uid, parseInt(e.target.value) || 1)} style={{ width: 80 }} disabled={multiplier <= 1} />
+                                            <label className="small">Qté ({itemUnitLabel})</label><input type="number" className="form-control" value={item.quantiteConditionnement ?? ''} min={1} onChange={(e) => updateConditionnementQuantity(item.uid, e.target.value === '' ? '' : parseInt(e.target.value) || 0)} style={{ width: 80 }} disabled={multiplier <= 1} />
                                             <div className="text-muted small">{`${Number(item.quantiteConditionnement || 0)} ${itemUnitLabel}${((Number(item.quantiteConditionnement || 0)) > 1 && !itemUnitLabel.toLowerCase().endsWith('s') ? 's' : '')} ≈ ${((Number(item.quantiteConditionnement || 0)) * multiplier)} unités`}</div>
                                             <div className="text-muted small">1 {itemUnitLabel} = {multiplier} u</div>
                                             <button type="button" className="btn btn-link btn-sm" onClick={() => { toggleVenteParConditionnement(item.uid, false); setTimeout(() => { const el = document.getElementById(`qty_${item.uid}`) as HTMLInputElement | null; if (el) el.focus(); }, 60); }}>Saisir en unités</button>
@@ -1362,7 +1317,7 @@ const CommandeClient: React.FC = () => {
                         </tbody>
                         <tfoot>
                           <tr>
-                            <td colSpan={3} className="text-end fw-bold">Total :</td>
+                            <td colSpan={optionRevendeur ? 4 : 3} className="text-end fw-bold">Total ({cart.length} produit{cart.length > 1 ? 's' : ''}) :</td>
                             <td className="fw-bold">{fmt(total)}</td>
                             <td></td>
                           </tr>

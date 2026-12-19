@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import EnTetePage from './EnTetePage';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { formatServerDate } from '../utils/date';
@@ -50,7 +51,7 @@ const CommandeApercu: React.FC = () => {
 
               // Handle conditionnement: prefer quantiteConditionnement when present
               const qCond = l.quantiteConditionnement !== undefined && l.quantiteConditionnement !== null ? Number(l.quantiteConditionnement) : null;
-              const mul = stockInfo?.produit?.nombreUnitesParConditionnement ?? l.stock?.produit?.nombreUnitesParConditionnement ?? 1;
+              const mul = l.emballage?.nombreUnites ?? stockInfo?.produit?.nombreUnitesParConditionnement ?? l.stock?.produit?.nombreUnitesParConditionnement ?? 1;
               const quantiteUnits = qCond ? qCond * mul : (l.quantite || 0);
               const quantiteDisplay = qCond ? qCond : (l.quantite || 0);
               const unitLabel = (l.unite && (l.unite.symbole || l.unite.libelle)) ? (l.unite.symbole ?? l.unite.libelle) : (stockInfo?.produit?.unite?.symbole ?? stockInfo?.produit?.unite?.libelle ?? (l.produit && (l.produit.unite?.symbole || l.produit.unite?.libelle) ? (l.produit.unite.symbole ?? l.produit.unite.libelle) : 'unité'));
@@ -137,27 +138,13 @@ const CommandeApercu: React.FC = () => {
 
     return (
       <main id="main" className="main">
-        <div className="pagetitle">
-        <h1>{isVenteMode ? 'Espace de vente' : 'Commande / Aperçu'}</h1>
-        <nav>
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item"><a href="/">Home</a></li>
-            <li className="breadcrumb-item">{isVenteMode ? 'Espace de vente' : 'Commande'}</li>
-            <li className="breadcrumb-item active" aria-current="page">{isVenteMode ? 'Aperçu de la vente' : 'Aperçu'}</li>
-          </ol>
-        </nav>
-      </div>
+        <EnTetePage retour={isVenteMode ? '/liste-commandes?mode=vente' : '/liste-commandes'} libelleRetour={isVenteMode ? 'Liste des commandes clients' : 'Liste des commandes fournisseurs'} titre={isVenteMode ? 'Aperçu de la vente' : 'Aperçu de la commande'}>
+        <button type="button" className="btn btn-primary" onClick={() => openPdfPrint(commande.id)}><i className="ri-printer-line me-1"></i>Imprimer</button>
+        <button type="button" className="btn btn-outline-secondary" onClick={() => navigate(isVenteMode ? `/ventes/update/${commande.id}` : `/commandes/update/${commande.id}`)}><i className="ri-edit-line me-1"></i>Modifier</button>
+      </EnTetePage>
       <div className="card info-card sales-card">
         <div className="card-body">
-              <div className="mb-3 d-flex justify-content-between">
-            <div>
-              <button className="btn btn-secondary me-2" onClick={() => navigate(isVenteMode ? '/ventes' : '/commande-fournisseur')}><i className="ri-arrow-left-line"></i></button>
-              <button className="btn btn-primary me-2" onClick={() => openPdfPrint(commande.id)}>Imprimer</button>
-              <button className="btn btn-outline-secondary" onClick={() => navigate(isVenteMode ? `/ventes/update/${commande.id}` : `/commandes/update/${commande.id}`)}>
-                Modifier
-              </button>
-            </div>
-          </div>
+              
           <div className="row">
             <div className="col-xl-8 col-md-10 col-xm-12 col-xs-12">
               <div className="card">
@@ -230,19 +217,8 @@ const CommandeApercu: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
-                <div className="col-xl-12 col-md-10 col-xs-12 mt-3">
-                  <div className="form-group">
-                    <a href="/ventes/especes" className="btn btn-info form-control">Liste des ventes réalisées</a>
-                  </div>
-                </div>
               </>
-            ) : (
-              <div className="col-xl-12 col-md-10 col-xs-12 mt-3">
-                <div className="form-group">
-                  <button className="btn btn-info form-control" onClick={() => navigate('/commande-fournisseur')}>Liste des commandes fournisseur</button>
-                </div>
-              </div>
+            ) : (null
             )}
 
             </div>

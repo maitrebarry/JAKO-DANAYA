@@ -55,7 +55,7 @@ public class FournisseurController {
         if (!hasPermission(current, "FOURNISSEUR_LECTURE")) {
             return List.of(); // Return empty list if no permission
         }
-        if (isSuperAdmin(current)) {
+        if (isSuperAdmin(current) && current.getBoutique() == null) {
             return fournisseurService.findAll();
         }
         if (current.getBoutique() == null) {
@@ -94,6 +94,11 @@ public class FournisseurController {
             Boutique boutique = boutiqueService.findById(fournisseur.getBoutique().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Boutique non trouvée"));
             fournisseur.setBoutique(boutique);
+        } else if (current.getBoutique() != null) {
+            fournisseur.setBoutique(current.getBoutique());
+        } else {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    com.smboutique.api.security.BoutiqueAccessInterceptor.CHOISIR_BOUTIQUE);
         }
 
         // Validate phone
