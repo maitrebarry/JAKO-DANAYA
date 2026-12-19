@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { withApi } from '../config/api';
+import ChampMotDePasse from './ChampMotDePasse';
 
 import bg1 from '../../assets/images/jako_danaya.png';
 import bg2 from '../../assets/images/jako_danaya2.png';
@@ -98,11 +99,11 @@ const ResetPassword = () => {
                 <form onSubmit={handleSubmit}>
                   <div className="mb-3">
                     <label htmlFor="newPassword" className="form-label">Nouveau mot de passe</label>
-                    <input className="form-control form-control-lg" type="password" id="newPassword" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Nouveau mot de passe" required />
+                    <ChampMotDePasse className="form-control form-control-lg" autoComplete="new-password" id="newPassword" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Nouveau mot de passe" required />
                   </div>
                   <div className="mb-3">
                     <label htmlFor="confirmPassword" className="form-label">Confirmer le mot de passe</label>
-                    <input className="form-control form-control-lg" type="password" id="confirmPassword" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirmer" required />
+                    <ChampMotDePasse className="form-control form-control-lg" autoComplete="new-password" id="confirmPassword" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder="Confirmer" required />
                   </div>
                   <div className="mb-3 mb-0 text-center">
                     <button className="btn btn-primary btn-lg w-100" type="submit" disabled={loading}>{loading ? 'En cours...' : 'Mettre à jour'}</button>

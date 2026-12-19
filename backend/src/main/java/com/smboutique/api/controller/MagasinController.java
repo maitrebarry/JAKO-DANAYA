@@ -173,6 +173,11 @@ public class MagasinController {
                             return ResponseEntity.status(403).<Object>build();
                         }
                     }
+                    for (Long pid : productIds) {
+                        if (pid != null && !com.smboutique.api.security.BoutiqueAccess.produitDeBoutique(stockService.getStocksByProduit(pid), magasin.getBoutique())) {
+                            return ResponseEntity.status(403).<Object>body(java.util.Map.of("error", "Un des produits appartient à une autre boutique"));
+                        }
+                    }
                     java.util.List<Long> created = new java.util.ArrayList<>();
                     for (Long pid : productIds) {
                         if (pid == null) continue;

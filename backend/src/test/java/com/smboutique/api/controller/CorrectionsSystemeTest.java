@@ -90,6 +90,55 @@ class CorrectionsSystemeTest {
     }
 
     @Test
+    void produitDUneAutreBoutique_niModifiable_niRattachableASonMagasin() throws Exception {
+        for (String nom : List.of("PRODUIT_MODIFIER", "PRODUIT_SUPPRIMER", "INVENTAIRE_CREER", "INVENTAIRE_MODIFIER")) {
+            Permission p = permissionRepository.findByName(nom).orElseGet(() -> {
+                Permission x = new Permission();
+                x.setName(nom);
+                return permissionRepository.save(x);
+            });
+            agentA.getPermissions().add(p);
+            agentB.getPermissions().add(p);
+        }
+        Magasin magasinA = magasin(a);
+        Magasin magasinB = magasin(b);
+        em.flush();
+        long id = produit.getId();
+
+        appel(agentB, champs(put("/api/produits/" + id), "Volé", null), null).andExpect(status().isForbidden());
+        appel(agentB, delete("/api/produits/" + id), null).andExpect(status().isForbidden());
+
+        // Rattacher le produit à sa propre boutique le rendrait modifiable.
+        appel(agentB, post("/api/stocks"), Map.of("produit", Map.of("id", id), "quantiteDisponible", 0));
+        appel(agentB, post("/api/stocks/assign"), Map.of("produitId", id, "magasinId", magasinB.getId())).andExpect(status().isForbidden());
+        appel(agentB, post("/api/magasins/" + magasinB.getId() + "/assign-products"), Map.of("productIds", List.of(id))).andExpect(status().isForbidden());
+        // Et l'on ne dépose pas son produit chez un autre.
+        appel(agentA, champs(put("/api/produits/" + id), "Riz", null).param("magasinIds", magasinB.getId().toString()), null)
+                .andExpect(status().isForbidden());
+        // Un numéro glissé dans la création ne doit pas écraser le stock existant d'un autre.
+        appel(agentB, post("/api/stocks"), Map.of("id", stock.getId(), "quantiteDisponible", 0));
+        em.flush();
+        em.clear();
+        assertThat(stockActuel().getProduit().getId()).isEqualTo(id);
+        assertThat(quantite()).isEqualTo(10);
+        assertThat(em.createQuery("select count(s) from Stock s where s.produit.id = :p", Long.class).setParameter("p", id).getSingleResult()).isEqualTo(1);
+
+        // Chez soi, tout continue de fonctionner.
+        appel(agentA, post("/api/magasins/" + magasinA.getId() + "/assign-products"), Map.of("productIds", List.of(id))).andExpect(status().isOk());
+        appel(agentA, champs(put("/api/produits/" + id), "Riz long", null).param("magasinIds", magasinA.getId().toString()), null).andExpect(status().isOk());
+        appel(agentA, post("/api/stocks/assign"), Map.of("produitId", id, "magasinId", magasin(a).getId())).andExpect(status().isCreated());
+    }
+
+    private Magasin magasin(Boutique x) {
+        Magasin m = new Magasin();
+        m.setNom("Dépôt " + x.getNom());
+        m.setBoutique(x);
+        em.persist(m);
+        em.flush();
+        return m;
+    }
+
+    @Test
     void sansConnexion_lesDocumentsSontRefuses() throws Exception {
         long commande = commanderClient(1);
         int s = mockMvc.perform(get("/api/commandes-clients/" + commande + "/pdf")).andReturn().getResponse().getStatus();

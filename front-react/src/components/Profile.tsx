@@ -3,6 +3,7 @@ import { useUser } from '../contexts/UserContext';
 import * as authApi from '../api/auth';
 import Swal from 'sweetalert2';
 import PhoneWithDial from './PhoneWithDial';
+import ChampMotDePasse from './ChampMotDePasse';
 import { API, API_BASE } from '../config/api';
 const avatarImg = '/assets/images/avatar.svg';
 
@@ -333,15 +334,15 @@ const Profile: React.FC = () => {
             <h5 className="mb-3">Changer le mot de passe</h5>
             <div className="mb-3">
               <label className="form-label">Ancien mot de passe</label>
-              <input type="password" className="form-control" value={oldPassword} onChange={e => setOldPassword(e.target.value)} />
+              <ChampMotDePasse autoComplete="current-password" value={oldPassword} onChange={e => setOldPassword(e.target.value)} />
             </div>
             <div className="mb-3">
               <label className="form-label">Nouveau mot de passe</label>
-              <input type="password" className="form-control" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+              <ChampMotDePasse autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
             </div>
             <div className="mb-3">
               <label className="form-label">Confirmer le mot de passe</label>
-              <input type="password" className="form-control" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+              <ChampMotDePasse autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
             </div>
             <div className="d-flex gap-2">
               <button className="btn btn-warning" onClick={handleChangePassword}>Changer le mot de passe</button>

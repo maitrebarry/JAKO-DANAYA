@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import ChampMotDePasse from './ChampMotDePasse';
 import { useUser } from '../contexts/UserContext';
 import ConfigurationMarges from './ConfigurationMarges';
 import ModeleFacture from './ModeleFacture';
@@ -896,9 +897,8 @@ const ListeUtilisateurs = ({ onUserCreated }: { onUserCreated?: (userId: number)
                   <label className="form-label">
                     Mot de passe {!formData.id && '*'}
                   </label>
-                  <input
-                    type="password"
-                    className="form-control"
+                  <ChampMotDePasse
+                    autoComplete="new-password"
                     value={formData.motDePasse}
                     onChange={(e) => setFormData({ ...formData, motDePasse: e.target.value })}
                     placeholder={formData.id ? 'Laissez vide pour ne pas changer' : 'Obligatoire pour la création'}

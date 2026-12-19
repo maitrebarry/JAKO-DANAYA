@@ -36,6 +36,12 @@ const Layout = ({ children }: LayoutProps) => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Taille d'affichage de l'application (voir « Échelle » dans ubold-theme.css) ; la page de connexion n'est pas concernée.
+  React.useLayoutEffect(() => {
+    document.documentElement.classList.add('echelle-app');
+    return () => document.documentElement.classList.remove('echelle-app');
+  }, []);
+
   // Close sidebar (useful to pass to children)
   const closeSidebar = () => setSidebarOpen(false);
   const toggleSidebar = () => setSidebarOpen(s => !s);

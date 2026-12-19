@@ -395,6 +395,15 @@ public class ProduitController {
                     .map(Stock::getBoutique).filter(Objects::nonNull).findFirst().orElse(null);
             ResponseEntity<?> refusCode = refusSiCodeBarresPris(codeBarres, boutique, id);
             if (refusCode != null) return refusCode;
+            if (magasinIds != null) {
+                List<Stock> stocks = stockService.getStocksByProduit(id);
+                for (Long magasinId : magasinIds) {
+                    Magasin magasin = magasinId == null ? null : magasinRepository.findById(magasinId).orElse(null);
+                    if (magasin != null && !com.smboutique.api.security.BoutiqueAccess.produitDeBoutique(stocks, magasin.getBoutique())) {
+                        return ResponseEntity.status(403).body(Map.of("error", "Ce magasin appartient à une autre boutique"));
+                    }
+                }
+            }
         }
 
         return produitOpt

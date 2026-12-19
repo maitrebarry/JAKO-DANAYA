@@ -52,6 +52,17 @@ public final class BoutiqueAccess {
                 ? stock.getMagasin().getBoutique().getId() : null;
     }
 
+    /**
+     * Un produit appartient aux boutiques qui en ont un stock. À vérifier avant de lui créer un stock :
+     * sinon il suffirait de rattacher le produit d'un autre à son magasin pour pouvoir le modifier.
+     * Un produit encore sans stock n'appartient à personne.
+     */
+    public static boolean produitDeBoutique(java.util.List<Stock> stocksDuProduit, Boutique boutique) {
+        if (stocksDuProduit == null || stocksDuProduit.isEmpty()) return true;
+        Long id = boutique == null ? null : boutique.getId();
+        return id != null && stocksDuProduit.stream().anyMatch(s -> id.equals(boutiqueIdOf(s)));
+    }
+
     /** Vrai si le stock appartient à une autre boutique que celle attendue. */
     public static boolean isForeign(Stock stock, Long boutiqueId) {
         Long owner = boutiqueIdOf(stock);

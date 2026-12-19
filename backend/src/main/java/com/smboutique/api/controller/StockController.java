@@ -180,6 +180,8 @@ public class StockController {
         if (!hasPermission(current, "INVENTAIRE_CREER")) {
             throw new RuntimeException("Permission manquante : INVENTAIRE_CREER");
         }
+        // Création : un numéro reçu dans la requête écraserait le stock existant.
+        stock.setId(null);
         if (stock.getProduit() != null && stock.getProduit().getId() != null) {
             Produit produit = produitService.findById(stock.getProduit().getId())
                     .orElseThrow(() -> new IllegalArgumentException("Produit non trouvé"));
@@ -209,6 +211,10 @@ public class StockController {
             stock.setMagasin(null);
             stock.setBoutique(current.getBoutique());
         }
+        if (stock.getProduit() != null && stock.getProduit().getId() != null
+                && !com.smboutique.api.security.BoutiqueAccess.produitDeBoutique(stockService.getStocksByProduit(stock.getProduit().getId()), stock.getBoutique())) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Ce produit appartient à une autre boutique");
+        }
         return stockService.saveStock(stock);
     }
 
@@ -233,6 +239,10 @@ public class StockController {
         Magasin magasin = magasinRepository.findById(req.magasinId).orElse(null);
         if (magasin == null) return ResponseEntity.status(404).body("Magasin non trouvé");
         if (!com.smboutique.api.security.BoutiqueAccess.canAccess(current, magasin)) return ResponseEntity.status(403).body("Ce magasin n'appartient pas à votre boutique");
+
+        if (!com.smboutique.api.security.BoutiqueAccess.produitDeBoutique(stockService.getStocksByProduit(req.produitId), magasin.getBoutique())) {
+            return ResponseEntity.status(403).body("Ce produit appartient à une autre boutique");
+        }
 
         // Check existing stock
         if (stockService.getStockByProduitAndMagasin(req.produitId, req.magasinId).isPresent()) {
