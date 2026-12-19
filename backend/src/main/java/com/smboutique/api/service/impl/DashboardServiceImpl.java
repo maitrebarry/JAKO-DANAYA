@@ -77,13 +77,9 @@ public class DashboardServiceImpl implements DashboardService {
         // counts - filter by boutique and magasin if provided
         if (magasinId != null) {
             // For magasin scope, count products that are in that magasin
-            dto.setProductsCount((int) stockService.getAllStocks().stream()
-                    .filter(s -> s.getMagasin() != null && s.getMagasin().getId().equals(magasinId))
-                    .map(s -> s.getProduit())
-                    .distinct()
-                    .count());
+            dto.setProductsCount(stockService.idsProduitsDuMagasin(magasinId).size());
         } else {
-            dto.setProductsCount(boutiqueId == null ? produitService.findAll().size() : produitService.findByBoutiqueId(boutiqueId).size());
+            dto.setProductsCount((int) produitService.compter(boutiqueId));
         }
         dto.setClientsCount(clientGrossisteService.findAll().size());
         dto.setSuppliersCount(boutiqueId == null ? fournisseurService.findAll().size() : fournisseurService.findAllByBoutiqueId(boutiqueId).size());
@@ -92,18 +88,11 @@ public class DashboardServiceImpl implements DashboardService {
         List<CommandeClient> commandes;
         if (magasinId != null) {
             // For magasin scope, filter commandes that have at least one product stocked in this magasin
+            java.util.Set<Long> produitsDuMagasin = stockService.idsProduitsDuMagasin(magasinId);
             List<CommandeClient> allCommandes = (boutiqueId == null) ? commandeClientService.findAll() : commandeClientService.findAllByBoutiqueId(boutiqueId);
             commandes = allCommandes.stream()
                     .filter(commande -> commande.getLignes() != null && commande.getLignes().stream()
-                            .anyMatch(ligne -> {
-                                if (ligne.getProduit() == null) return false;
-                                // Check if this product has stock in the selected magasin
-                                return stockService.getAllStocks().stream()
-                                        .anyMatch(stock -> stock.getProduit() != null &&
-                                                         stock.getProduit().getId().equals(ligne.getProduit().getId()) &&
-                                                         stock.getMagasin() != null &&
-                                                         stock.getMagasin().getId().equals(magasinId));
-                            }))
+                            .anyMatch(ligne -> ligne.getProduit() != null && produitsDuMagasin.contains(ligne.getProduit().getId())))
                     .collect(java.util.stream.Collectors.toList());
         } else {
             commandes = (boutiqueId == null) ? commandeClientService.findAll() : commandeClientService.findAllByBoutiqueId(boutiqueId);
@@ -134,14 +123,7 @@ public class DashboardServiceImpl implements DashboardService {
         dto.setPendingOrders(pending);
 
         // low stock count - use product's alerte_stock threshold
-        List<Stock> stocks = stockService.getAllStocks();
-        long lowStock = stocks.stream()
-                .filter(s -> (boutiqueId == null || (s.getBoutique() != null && s.getBoutique().getId().equals(boutiqueId))) )
-                .filter(s -> magasinId == null || (s.getMagasin() != null && s.getMagasin().getId().equals(magasinId)))
-                .filter(s -> s.getProduit() != null && s.getProduit().getAlerteStock() != null)
-                .filter(s -> s.getQuantiteDisponible() == null || s.getQuantiteDisponible() <= s.getProduit().getAlerteStock())
-                .count();
-        dto.setLowStockCount(lowStock);
+        dto.setLowStockCount(stockService.compterStocksBas(boutiqueId, magasinId));
 
         // Calculate top products
         List<DashboardOverviewDTO.TopProductDTO> topProducts = calculateTopProducts(commandes, ligneVentes);
@@ -327,9 +309,11 @@ public class DashboardServiceImpl implements DashboardService {
         final Long finalTargetBoutiqueId = targetBoutiqueId;
         final Long finalTargetMagasinId = targetMagasinId;
 
-        com.smboutique.api.service.dto.DashboardOverviewDTO dto = getOverview(finalTargetBoutiqueId, finalTargetMagasinId);
+        // Le superadmin n'affiche que des compteurs : inutile de charger les ventes de toutes les boutiques.
+        com.smboutique.api.service.dto.DashboardOverviewDTO dto = isSuperAdmin ? new com.smboutique.api.service.dto.DashboardOverviewDTO()
+                : getOverview(finalTargetBoutiqueId, finalTargetMagasinId);
 
-        List<Vente> ventes = finalTargetBoutiqueId == null ? venteService.findAll() : venteService.findByBoutiqueId(finalTargetBoutiqueId);
+        List<Vente> ventes = isSuperAdmin ? List.of() : finalTargetBoutiqueId == null ? venteService.findAll() : venteService.findByBoutiqueId(finalTargetBoutiqueId);
 
         Map<String,Object> widgets = new java.util.HashMap<>();
         String role = "USER";
@@ -348,34 +332,16 @@ public class DashboardServiceImpl implements DashboardService {
             // (jusqu'à 4x pour les commandes, 2x pour les stocks) dans ce seul bloc, chacun un
             // aller-retour BDD, ce qui rendait le premier chargement du tableau de bord très lent.
             List<CommandeClient> commandes = commandeClientService.findAllByBoutiqueId(finalTargetBoutiqueId);
-            List<Stock> allStocks = stockService.getAllStocks();
             widgets.put("chiffre_affaires_total", dto.getSalesTotal());
-            widgets.put("valeur_stock", allStocks.stream()
-                    .filter(s -> s.getBoutique() != null && s.getBoutique().getId().equals(finalTargetBoutiqueId))
-                    .filter(s -> finalTargetMagasinId == null || (s.getMagasin() != null && s.getMagasin().getId().equals(finalTargetMagasinId)))
-                    .map(s -> {
-                        // Coût moyen pondéré du stock, pas produit.prixAchat : en mode de marge
-                        // MANUEL ce dernier reflète le dernier prix fournisseur payé (pas une
-                        // moyenne), ce qui fausserait la valeur du stock si des unités en stock
-                        // ont été achetées à des prix différents.
-                        java.math.BigDecimal price = s.getCostAverage() != null ? s.getCostAverage() : java.math.BigDecimal.ZERO;
-                        java.math.BigDecimal q = s.getQuantiteDisponible() != null ? java.math.BigDecimal.valueOf(s.getQuantiteDisponible()) : java.math.BigDecimal.ZERO;
-                        return price.multiply(q);
-                    }).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue());
+            widgets.put("valeur_stock", valeurDuStock(finalTargetBoutiqueId, finalTargetMagasinId));
             widgets.put("top_products", dto.getTopProducts());
             widgets.put("resume_caisse", calculateResumeCaisse(commandes, finalTargetBoutiqueId));
             widgets.put("evolution_ventes", java.util.Map.of("trend", calculateSalesTrend(dto.getSales7d())));
             if (finalTargetMagasinId != null) {
                 // Count products that have stock in the selected magasin
-                long count = allStocks.stream()
-                        .filter(s -> s.getMagasin() != null && s.getMagasin().getId().equals(finalTargetMagasinId))
-                        .map(s -> s.getProduit())
-                        .filter(java.util.Objects::nonNull)
-                        .distinct()
-                        .count();
-                widgets.put("total_articles", (int) count);
+                widgets.put("total_articles", stockService.idsProduitsDuMagasin(finalTargetMagasinId).size());
             } else {
-                widgets.put("total_articles", produitService.findByBoutiqueId(finalTargetBoutiqueId).size());
+                widgets.put("total_articles", produitService.compter(finalTargetBoutiqueId));
             }
             widgets.put("alerte_stock", dto.getLowStockCount());
             widgets.put("commande_fournisseur", commandeFournisseurService.findAllByBoutiqueId(finalTargetBoutiqueId).size());
@@ -393,18 +359,7 @@ public class DashboardServiceImpl implements DashboardService {
             widgets.put("ventes_jour", dto.getSalesToday());
             widgets.put("stock_critique", dto.getLowStockCount());
             widgets.put("commande_client", commandeClientService.findAllByBoutiqueId(finalTargetBoutiqueId).size());
-            widgets.put("valeur_stock_boutique", stockService.getAllStocks().stream()
-                    .filter(s -> s.getBoutique() != null && s.getBoutique().getId().equals(finalTargetBoutiqueId))
-                    .filter(s -> finalTargetMagasinId == null || (s.getMagasin() != null && s.getMagasin().getId().equals(finalTargetMagasinId)))
-                    .map(s -> {
-                        // Coût moyen pondéré du stock, pas produit.prixAchat : en mode de marge
-                        // MANUEL ce dernier reflète le dernier prix fournisseur payé (pas une
-                        // moyenne), ce qui fausserait la valeur du stock si des unités en stock
-                        // ont été achetées à des prix différents.
-                        java.math.BigDecimal price = s.getCostAverage() != null ? s.getCostAverage() : java.math.BigDecimal.ZERO;
-                        java.math.BigDecimal q = s.getQuantiteDisponible() != null ? java.math.BigDecimal.valueOf(s.getQuantiteDisponible()) : java.math.BigDecimal.ZERO;
-                        return price.multiply(q);
-                    }).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue());
+            widgets.put("valeur_stock_boutique", valeurDuStock(finalTargetBoutiqueId, finalTargetMagasinId));
             // Indicater whether an active inventory exists for this boutique
             boolean actif = finalTargetBoutiqueId != null && inventaireService.existsActiveInventoryForBoutique(finalTargetBoutiqueId);
             widgets.put("inventaire_actif", actif);
@@ -413,18 +368,7 @@ public class DashboardServiceImpl implements DashboardService {
             role = "MAGASINIER";
             widgets.put("produits_rupture", dto.getLowStockCount());
             widgets.put("produits_seuil", dto.getLowStockCount());
-            widgets.put("valeur_stock_magasin", stockService.getAllStocks().stream()
-                    .filter(s -> s.getBoutique() != null && s.getBoutique().getId().equals(finalTargetBoutiqueId))
-                    .filter(s -> finalTargetMagasinId == null || (s.getMagasin() != null && s.getMagasin().getId().equals(finalTargetMagasinId)))
-                    .map(s -> {
-                        // Coût moyen pondéré du stock, pas produit.prixAchat : en mode de marge
-                        // MANUEL ce dernier reflète le dernier prix fournisseur payé (pas une
-                        // moyenne), ce qui fausserait la valeur du stock si des unités en stock
-                        // ont été achetées à des prix différents.
-                        java.math.BigDecimal price = s.getCostAverage() != null ? s.getCostAverage() : java.math.BigDecimal.ZERO;
-                        java.math.BigDecimal q = s.getQuantiteDisponible() != null ? java.math.BigDecimal.valueOf(s.getQuantiteDisponible()) : java.math.BigDecimal.ZERO;
-                        return price.multiply(q);
-                    }).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue());
+            widgets.put("valeur_stock_magasin", valeurDuStock(finalTargetBoutiqueId, finalTargetMagasinId));
         } else if (isCashier) {
             role = "CAISSIER";
             System.out.println("DEBUG: User is CAISSIER, adding commande_client widget");
@@ -658,13 +602,17 @@ public class DashboardServiceImpl implements DashboardService {
         return ((double)(lastDay - firstDay) / firstDay) * 100.0;
     }
 
+    /**
+     * Au coût moyen pondéré, pas au prix d'achat du produit : en mode de marge MANUEL ce dernier est le
+     * dernier prix payé au fournisseur, ce qui fausserait la valeur du stock.
+     */
+    private double valeurDuStock(Long boutiqueId, Long magasinId) {
+        java.math.BigDecimal valeur = stockService.valeurStock(boutiqueId, magasinId);
+        return valeur != null ? valeur.doubleValue() : 0.0;
+    }
+
     public java.util.List<java.util.Map<String, Object>> getLowStockProducts(Long boutiqueId, Long magasinId) {
-        List<Stock> stocks = stockService.getAllStocks();
-        return stocks.stream()
-                .filter(s -> (boutiqueId == null || (s.getBoutique() != null && s.getBoutique().getId().equals(boutiqueId))) )
-                .filter(s -> magasinId == null || (s.getMagasin() != null && s.getMagasin().getId().equals(magasinId)))
-                .filter(s -> s.getProduit() != null && s.getProduit().getAlerteStock() != null)
-                .filter(s -> s.getQuantiteDisponible() == null || s.getQuantiteDisponible() <= s.getProduit().getAlerteStock())
+        return stockService.trouverStocksBas(boutiqueId, magasinId).stream()
                 .map(s -> {
                     java.util.Map<String, Object> product = new java.util.HashMap<>();
                     product.put("id", s.getProduit().getId());

@@ -79,7 +79,7 @@ public class DashboardController {
             if (payload.widgets != null) {
                 long shopsCount = boutiqueRepository.count();
                 int usersCount = utilisateurService.findAll().size();
-                int transactionsCount = commandeClientService.findAll().size();
+                long transactionsCount = commandeClientService.count();
                 
                 System.out.println("🔢 SUPERADMIN counts - shops: " + shopsCount + ", users: " + usersCount + ", transactions: " + transactionsCount);
                 

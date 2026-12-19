@@ -1053,4 +1053,9 @@ public class ProduitServiceImpl implements ProduitService {
             throw new RuntimeException("Erreur lors de la génération du fichier Excel", e);
         }
     }
+
+    @Override
+    public long compter(Long boutiqueId) {
+        return boutiqueId == null ? produitRepository.count() : produitRepository.countByBoutiqueId(boutiqueId);
+    }
 }

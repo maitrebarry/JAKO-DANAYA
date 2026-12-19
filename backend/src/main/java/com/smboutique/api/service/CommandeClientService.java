@@ -13,4 +13,6 @@ public interface CommandeClientService {
     // boutique-scoped helpers
     List<CommandeClient> findAllByBoutiqueId(Long boutiqueId);
     Optional<CommandeClient> findByIdAndBoutiqueId(Long id, Long boutiqueId);
-} 
+
+    long count();
+}

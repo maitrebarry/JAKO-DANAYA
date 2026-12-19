@@ -83,6 +83,9 @@ spring:
 
 server:
   forward-headers-strategy: framework
+  tomcat:
+    threads:
+      max: 20 # au-delà, les demandes attendent leur tour au lieu de remplir la mémoire
 
 app:
   frontend:

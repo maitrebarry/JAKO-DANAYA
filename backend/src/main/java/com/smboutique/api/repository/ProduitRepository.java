@@ -23,4 +23,7 @@ public interface ProduitRepository extends JpaRepository<Produit, Long> {
     // Les zéros de tête sont ignorés : un même article peut être lu avec ou sans selon le scanner.
     @Query("SELECT DISTINCT p FROM Produit p JOIN p.stocks s WHERE s.boutique.id = :boutiqueId AND TRIM(LEADING '0' FROM p.codeBarres) = :cle")
     List<Produit> findByBoutiqueIdAndCleCodeBarres(@Param("boutiqueId") Long boutiqueId, @Param("cle") String cle);
+
+    @Query("SELECT COUNT(DISTINCT p.id) FROM Produit p JOIN p.stocks s WHERE s.boutique.id = :boutiqueId")
+    long countByBoutiqueId(@Param("boutiqueId") Long boutiqueId);
 }

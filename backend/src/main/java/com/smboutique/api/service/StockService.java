@@ -27,4 +27,14 @@ public interface StockService {
      * Retourne uniquement les stocks de niveau boutique (magasin IS NULL) pour une boutique donnée.
      */
     List<Stock> getBoutiqueLevelStocks(Long boutiqueId);
+
+    /** Nombre de stocks au niveau du seuil d'alerte ou en dessous (null = sans filtre). */
+    long compterStocksBas(Long boutiqueId, Long magasinId);
+
+    List<Stock> trouverStocksBas(Long boutiqueId, Long magasinId);
+
+    /** Valeur du stock au coût moyen pondéré. */
+    java.math.BigDecimal valeurStock(Long boutiqueId, Long magasinId);
+
+    java.util.Set<Long> idsProduitsDuMagasin(Long magasinId);
 }

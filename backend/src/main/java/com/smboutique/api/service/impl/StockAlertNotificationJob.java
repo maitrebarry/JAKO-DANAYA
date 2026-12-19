@@ -44,7 +44,7 @@ public class StockAlertNotificationJob {
     )
     public void run() {
         try {
-            List<Stock> stocks = stockService.getAllStocks();
+            List<Stock> stocks = stockService.trouverStocksBas(null, null);
             if (stocks == null || stocks.isEmpty()) return;
 
             // Group low stock items by boutique.

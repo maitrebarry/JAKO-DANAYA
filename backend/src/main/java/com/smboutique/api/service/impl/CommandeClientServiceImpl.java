@@ -43,4 +43,9 @@ public class CommandeClientServiceImpl implements CommandeClientService {
     public Optional<CommandeClient> findByIdAndBoutiqueId(Long id, Long boutiqueId) {
         return commandeClientRepository.findByIdAndBoutiqueId(id, boutiqueId);
     }
-} 
+
+    @Override
+    public long count() {
+        return commandeClientRepository.count();
+    }
+}

@@ -59,9 +59,6 @@ public class DashboardServiceImplTest {
         u.setId(1L);
         u.setTypeUtilisateur("SUPERADMIN");
 
-        when(commandeClientService.findAll()).thenReturn(List.of());
-        when(produitService.findAll()).thenReturn(List.of());
-
         DashboardPayload p = service.getDashboardFor(u, null, null);
         assertThat(p).isNotNull();
         assertThat(p.role).isEqualToIgnoringCase("SUPERADMIN");
@@ -93,12 +90,14 @@ public class DashboardServiceImplTest {
         Boutique b = new Boutique(); b.setId(20L); b.setNom("B2"); u.setBoutique(b);
 
         when(commandeClientService.findAllByBoutiqueId(20L)).thenReturn(List.of(new CommandeClient()));
-        when(stockService.getAllStocks()).thenReturn(List.of());
+        when(stockService.valeurStock(20L, null)).thenReturn(new java.math.BigDecimal("1500"));
 
         DashboardPayload p = service.getDashboardFor(u, null, null);
         assertThat(p.role).isEqualToIgnoringCase("GERANT");
         assertThat(p.widgets).containsKey("ventes_jour");
-        assertThat(p.widgets).containsKey("valeur_stock_boutique");
+        assertThat(p.widgets).containsEntry("valeur_stock_boutique", 1500.0);
+        // Charger tous les stocks de toutes les boutiques a déjà mis la production à court de mémoire.
+        org.mockito.Mockito.verify(stockService, org.mockito.Mockito.never()).getAllStocks();
     }
 
     @Test

@@ -50,4 +50,21 @@ public interface StockRepository extends JpaRepository<Stock, Long> {
     // Return all boutique-level stocks for a boutique (magasin IS NULL)
     @Query("SELECT s FROM Stock s LEFT JOIN FETCH s.produit LEFT JOIN FETCH s.magasin WHERE s.boutique.id = :boutiqueId AND s.magasin IS NULL")
     java.util.List<Stock> findByBoutiqueIdAndMagasinIsNull(@Param("boutiqueId") Long boutiqueId);
+
+    // Totaux calculés par la base : charger tous les stocks de toutes les boutiques pour les additionner
+    // en Java épuisait la mémoire du serveur.
+    String PERIMETRE = "(:boutiqueId IS NULL OR s.boutique.id = :boutiqueId) AND (:magasinId IS NULL OR s.magasin.id = :magasinId)";
+    String STOCK_BAS = " AND s.produit.alerteStock IS NOT NULL AND (s.quantiteDisponible IS NULL OR s.quantiteDisponible <= s.produit.alerteStock)";
+
+    @Query("SELECT COUNT(s) FROM Stock s WHERE " + PERIMETRE + STOCK_BAS)
+    long compterStocksBas(@Param("boutiqueId") Long boutiqueId, @Param("magasinId") Long magasinId);
+
+    @Query("SELECT s FROM Stock s JOIN FETCH s.produit LEFT JOIN FETCH s.magasin WHERE " + PERIMETRE + STOCK_BAS)
+    List<Stock> trouverStocksBas(@Param("boutiqueId") Long boutiqueId, @Param("magasinId") Long magasinId);
+
+    @Query("SELECT SUM(s.costAverage * s.quantiteDisponible) FROM Stock s WHERE " + PERIMETRE)
+    java.math.BigDecimal sommerValeur(@Param("boutiqueId") Long boutiqueId, @Param("magasinId") Long magasinId);
+
+    @Query("SELECT DISTINCT s.produit.id FROM Stock s WHERE s.magasin.id = :magasinId")
+    java.util.Set<Long> trouverIdsProduitsDuMagasin(@Param("magasinId") Long magasinId);
 }

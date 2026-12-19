@@ -88,4 +88,25 @@ public class StockServiceImpl implements StockService {
     public List<Stock> getBoutiqueLevelStocks(Long boutiqueId) {
         return stockRepository.findByBoutiqueIdAndMagasinIsNull(boutiqueId);
     }
+
+    @Override
+    public long compterStocksBas(Long boutiqueId, Long magasinId) {
+        return stockRepository.compterStocksBas(boutiqueId, magasinId);
+    }
+
+    @Override
+    public List<Stock> trouverStocksBas(Long boutiqueId, Long magasinId) {
+        return stockRepository.trouverStocksBas(boutiqueId, magasinId);
+    }
+
+    @Override
+    public BigDecimal valeurStock(Long boutiqueId, Long magasinId) {
+        BigDecimal valeur = stockRepository.sommerValeur(boutiqueId, magasinId);
+        return valeur != null ? valeur : BigDecimal.ZERO;
+    }
+
+    @Override
+    public java.util.Set<Long> idsProduitsDuMagasin(Long magasinId) {
+        return stockRepository.trouverIdsProduitsDuMagasin(magasinId);
+    }
 }
