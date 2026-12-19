@@ -18,6 +18,8 @@ import { useApp } from '../store/AppContext';
 import { createVenteEspece, fetchBoutiqueStocks, PriceMode } from '../services/venteEspece';
 import { showError, showInfo, showSuccess } from '../utils/notify';
 import { useAccess } from '../utils/access';
+import ScannerModal from '../components/ScannerModal';
+import { cleCodeBarres, codeContient } from '../utils/codeBarres';
 import { useNavigation } from '@react-navigation/native';
 
 type StockItem = any;
@@ -129,7 +131,7 @@ const ProductPickerModal = React.memo(function ProductPickerModal({
     const base = Array.isArray(stocks) ? stocks : [];
     if (!query) return base.slice(0, 40);
     return base
-      .filter((s) => productNameFromStock(s).toLowerCase().includes(query))
+      .filter((s) => productNameFromStock(s).toLowerCase().includes(query) || codeContient(s?.produit?.codeBarres, query))
       .slice(0, 40);
   }, [q, stocks]);
 
@@ -464,6 +466,7 @@ export default function VenteEspeceScreen() {
   const [stocks, setStocks] = useState<StockItem[]>([]);
   const [loadingStocks, setLoadingStocks] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [scannerOuvert, setScannerOuvert] = useState(false);
 
   const [priceModeDefault, setPriceModeDefault] = useState<PriceMode>('DETAIL');
   const [nomClient, setNomClient] = useState('Clients divers');
@@ -540,6 +543,29 @@ export default function VenteEspeceScreen() {
     },
     [priceModeDefault]
   );
+
+  // Article scanné : il entre au panier, ou sa quantité augmente de 1 s'il y est déjà.
+  const scanner = (code: string) => {
+    const cle = cleCodeBarres(code);
+    const stock = cle ? (stocks || []).find((s: any) => cleCodeBarres(s?.produit?.codeBarres) === cle) : undefined;
+    if (!stock) return { ok: false, texte: `Produit inconnu : ${code}` };
+    const nom = productNameFromStock(stock);
+    const id = Number(stock.id);
+    const ligne = lines.find((l) => l.stockId === id);
+    const parEmballage = !!ligne?.venteParConditionnement;
+    const mult = ligne && parEmballage ? packMultiplier(stock, ligne.idEmballage) : 1;
+    const nombre = (ligne ? parseIntFromDigits(parEmballage ? ligne.quantiteConditionnement : ligne.quantite) : 0) + 1;
+    const disponible = Number(stock.quantiteDisponible) || 0;
+    if (nombre * mult > disponible) return { ok: false, texte: `${nom} : il en reste ${disponible}` };
+    if (!ligne) {
+      addStockToCart(stock);
+      return { ok: true, texte: `${nom} ajouté` };
+    }
+    setLines((prev) => prev.map((l) => (l.stockId !== id ? l : parEmballage
+      ? { ...l, quantiteConditionnement: String(nombre), quantite: String(nombre * mult) }
+      : { ...l, quantite: String(nombre) })));
+    return { ok: true, texte: `${nom} × ${nombre}` };
+  };
 
   const removeLine = useCallback((stockId: number) => {
     setLines((prev) => prev.filter((l) => l.stockId !== stockId));
@@ -745,6 +771,8 @@ export default function VenteEspeceScreen() {
         theme={theme}
       />
 
+      <ScannerModal visible={scannerOuvert} onClose={() => setScannerOuvert(false)} onCode={scanner} />
+
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -810,6 +838,15 @@ export default function VenteEspeceScreen() {
               style={{ flex: 1, backgroundColor: theme.primary, paddingVertical: 12, borderRadius: 14, alignItems: 'center' }}
             >
               <Text style={{ color: 'white', fontWeight: '900' }}>Ajouter produit</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setScannerOuvert(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Scanner les articles"
+              style={{ flexDirection: 'row', gap: 6, backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, alignItems: 'center', borderWidth: 1, borderColor: theme.primary }}
+            >
+              <Ionicons name="barcode" size={18} color={theme.primary} />
+              <Text style={{ color: theme.primary, fontWeight: '900' }}>Scanner</Text>
             </Pressable>
             <Pressable
               onPress={() => setLines([])}

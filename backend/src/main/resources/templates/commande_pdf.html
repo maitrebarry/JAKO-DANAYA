@@ -89,6 +89,7 @@
             <div class="info-card-name" th:text="${clientNom}"></div>
             <div th:if="${clientContact != null and !clientContact.isEmpty()}" th:text="${clientContact}"></div>
             <div th:if="${clientLieu != null and !clientLieu.isEmpty()}" th:text="${clientLieu}"></div>
+            <div th:if="${boutiqueSignatureOnLeft != true and etabliPar != null and etabliPar != ''}">Établi par : <span th:text="${etabliPar}"></span></div>
         </div>
     </td>
     <td class="info-cards-spacer"></td>
@@ -98,6 +99,7 @@
             <div class="info-card-name" th:text="${fournisseurNom}"></div>
             <div th:if="${fournisseurContact != null and !fournisseurContact.isEmpty()}" th:text="${fournisseurContact}"></div>
             <div th:if="${fournisseurLieu != null and !fournisseurLieu.isEmpty()}" th:text="${fournisseurLieu}"></div>
+            <div th:if="${boutiqueSignatureOnLeft == true and etabliPar != null and etabliPar != ''}">Établi par : <span th:text="${etabliPar}"></span></div>
         </div>
     </td>
     </tr>

@@ -32,7 +32,7 @@
     </td>
     <td class="party-box">
         <span class="party-label">Reçu par : </span>
-        <span class="party-name" th:text="${clientNom}"></span>
+        <span class="party-name" th:text="${recuPar != null and recuPar != '' ? recuPar : clientNom}"></span>
     </td>
     <td class="party-box">
         <span class="party-label">Réf : </span><span th:text="${reception.reference}"></span><br/>
@@ -129,7 +129,7 @@
         <img th:if="${cachetBase64 != null}" th:src="${cachetBase64}" style="height:72px;max-width:140px;" />
     </td>
     <td class="sign-col right-col">
-        <div class="sign-label">Reçu par :</div>
+        <div class="sign-label">Reçu par :<span th:if="${recuPar != null and recuPar != ''}" th:text="' ' + ${recuPar}"></span></div>
         <span th:if="${signatureBase64 != null}"><img th:src="${signatureBase64}" style="height:48px;" /></span>
         <span th:if="${signatureBase64 == null}">__________________________</span>
     </td>

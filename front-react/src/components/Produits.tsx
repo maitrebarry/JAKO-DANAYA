@@ -10,6 +10,8 @@ import { createEmballage, updateEmballage, deleteEmballage } from '../api/produi
 import '../assets/css/style_produit.css';
 import Pagination, { decouper } from './Pagination';
 import { enTeteBoutique } from '../config/boutiqueChoisie';
+import { cleCodeBarres, useScanner } from '../utils/scanner';
+import BoutonScanCamera from './BoutonScanCamera';
 
 interface EmballageRow {
   tempId: string;
@@ -82,6 +84,7 @@ const Produits: React.FC = () => {
   const [detailProduit, setDetailProduit] = useState<any>(null);
   const [newProduit, setNewProduit] = useState({
     nomProduit: '',
+    codeBarres: '',
     productImage: '',
     caracteristique: '',
     prixEnGros: '',
@@ -119,6 +122,7 @@ const Produits: React.FC = () => {
   const resetForm = () => {
     setNewProduit({
       nomProduit: '',
+      codeBarres: '',
       productImage: '',
       caracteristique: '',
       prixEnGros: '',
@@ -513,6 +517,7 @@ const Produits: React.FC = () => {
       const url = editing ? `${API}/produits/${editing.id}` : `${API}/produits`;
       const formData = new FormData();
       formData.append('nomProduit', newProduit.nomProduit);
+      formData.append('codeBarres', newProduit.codeBarres.trim());
       // Always send productImage to satisfy backend required param
       if (imageType === 'url') {
         formData.append('productImage', newProduit.productImage || '');
@@ -686,9 +691,16 @@ const Produits: React.FC = () => {
   };
 
 
+  // Scanner : remplit la fiche ouverte, sinon retrouve le produit dans la liste.
+  useScanner((code) => {
+    if (showModal) setNewProduit(prev => ({ ...prev, codeBarres: code }));
+    else if (!detailProduit && !showImportModal) { setSearch(code); setPage(1); }
+  });
+
   const filtered = produits.filter((p: any) => {
-    const target = `${p.nomProduit || ''} ${p.unite?.libelle || ''}`.toLowerCase();
-    const matchesSearch = target.includes(search.toLowerCase());
+    const target = `${p.nomProduit || ''} ${p.unite?.libelle || ''} ${p.codeBarres || ''}`.toLowerCase();
+    const matchesSearch = target.includes(search.toLowerCase())
+      || (!!p.codeBarres && cleCodeBarres(p.codeBarres) === cleCodeBarres(search));
     const matchesUnite = filterUnite === '' || p.unite?.id.toString() === filterUnite;
     return matchesSearch && matchesUnite;
   });
@@ -815,7 +827,7 @@ const Produits: React.FC = () => {
                             <input
                               type="text"
                               className="form-control ps-5"
-                              placeholder="Rechercher un produit..."
+                              placeholder="Nom ou code-barres..."
                               value={search}
                               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
                             />
@@ -869,6 +881,7 @@ const Produits: React.FC = () => {
                     <li><code>emballages</code> - (optionnel) Comment ce produit se vend aussi, ex: en carton ET en sac. Format : <code>Libelle:Nombre</code>, plusieurs emballages séparés par un point-virgule. Exemple : <code>Carton:24;Sac:6</code>. Le premier emballage listé devient celui par défaut. Laisser vide si le produit se vend uniquement à l'unité.</li>
                     <li><code>productImage</code> - URL de l'image (optionnel)</li>
                     <li><code>caracteristique</code> - Caractéristiques du produit (optionnel)</li>
+                    <li><code>codeBarres</code> - Numéro sous le code-barres du produit, pour la vente au scanner (optionnel)</li>
                   </ol>
                   <p className="mt-2 mb-0"><strong>Note:</strong> Les noms de colonnes doivent être respectés (l'ordre n'a pas d'importance). Les champs marqués comme optionnels peuvent être laissés vides.</p>
                 </div>
@@ -1220,6 +1233,7 @@ const Produits: React.FC = () => {
                       setEditing(produit);
                       setNewProduit({
                         nomProduit: produit.nomProduit || '',
+                        codeBarres: produit.codeBarres || '',
                         productImage: produit.productImage || '',
                         caracteristique: produit.caracteristique || '',
                         prixEnGros: produit.prixEnGros?.toString() || '',
@@ -1315,6 +1329,11 @@ const Produits: React.FC = () => {
                 <div className="col-md-6">
                   <label className="form-label">Nom</label>
                   <input type="text" className={`form-control ${!newProduit.nomProduit.trim() && formErrors.includes('Le nom est obligatoire.') ? 'is-invalid' : ''}`} value={newProduit.nomProduit} onChange={(e) => setNewProduit({ ...newProduit, nomProduit: e.target.value })} />
+                  <label className="form-label mt-3" htmlFor="codeBarresProduit">Code-barres (facultatif)</label>
+                  <div className="d-flex gap-2">
+                  <input id="codeBarresProduit" type="text" className="form-control" maxLength={64} autoComplete="off" value={newProduit.codeBarres} onChange={(e) => setNewProduit({ ...newProduit, codeBarres: e.target.value })} placeholder="Scannez le produit ou tapez le numéro" />
+                  <BoutonScanCamera unSeul onScan={(code) => setNewProduit(prev => ({ ...prev, codeBarres: code }))} />
+                  </div>
                   <div className="mt-2">
                     <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setShowCaracteristique(prev => !prev)}>
                       {showCaracteristique ? 'Masquer caractéristiques' : 'Ajouter des caractéristiques'}
@@ -1549,6 +1568,7 @@ const Produits: React.FC = () => {
                   </div>
                   <div className="col-md-6">
                     <h4>{detailProduit.nomProduit}</h4>
+                    {detailProduit.codeBarres && <p><strong>Code-barres :</strong> {detailProduit.codeBarres}</p>}
                     <p><strong>Prix d'achat :</strong> {fmt(detailProduit.prixAchat ?? 0)}</p>
                     <p><strong>Prix en gros :</strong> {fmt(detailProduit.prixEnGros ?? 0)}</p>
                     <p><strong>Prix détail :</strong> {fmt(detailProduit.prixDetail ?? 0)}</p>

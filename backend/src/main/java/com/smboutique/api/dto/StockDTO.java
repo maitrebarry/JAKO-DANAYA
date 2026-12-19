@@ -26,6 +26,7 @@ public class StockDTO {
     public static class ProduitDTO {
         private Long id;
         private String nomProduit;
+        private String codeBarres;
         private Integer prixAchat;
         private Integer prixDetail;
         private Integer prixEnGros;
@@ -39,6 +40,9 @@ public class StockDTO {
 
         public String getNomProduit() { return nomProduit; }
         public void setNomProduit(String nomProduit) { this.nomProduit = nomProduit; }
+
+        public String getCodeBarres() { return codeBarres; }
+        public void setCodeBarres(String codeBarres) { this.codeBarres = codeBarres; }
 
         public Integer getPrixAchat() { return prixAchat; }
         public void setPrixAchat(Integer prixAchat) { this.prixAchat = prixAchat; }

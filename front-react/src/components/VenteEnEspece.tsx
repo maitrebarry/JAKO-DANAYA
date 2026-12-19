@@ -8,6 +8,8 @@ import RequirePermission from './RequirePermission';
 import { useFormatMoney } from '../utils/currency';
 import { API } from '../config/api';
 import { useUser } from '../contexts/UserContext';
+import { annoncerScan, cleCodeBarres, useScanner } from '../utils/scanner';
+import BoutonScanCamera from './BoutonScanCamera';
 
 interface Line {
   id_stock?: number;
@@ -153,6 +155,36 @@ const VenteEnEspece: React.FC = () => {
     (copy[index] as any)[field] = value;
     setLines(copy);
   };
+
+  // Article scanné : il entre au panier, ou sa quantité augmente de 1 s'il y est déjà.
+  const scanner = (code: string) => {
+    if (loading) { annoncerScan(false, 'Vente en cours d\'enregistrement', 'Scannez à nouveau dans un instant.'); return; }
+    const cle = cleCodeBarres(code);
+    const stock = cle ? stocks.find(s => cleCodeBarres(s.produit?.codeBarres) === cle) : undefined;
+    if (!stock) {
+      annoncerScan(false, 'Produit inconnu', `Aucun produit de cet emplacement n'a le code ${code}.`);
+      return;
+    }
+    const nom = stock.produit?.nomProduit || 'Produit';
+    const index = lines.findIndex(l => l.id_stock === stock.id);
+    const ligne = index >= 0 ? lines[index] : undefined;
+    const ajout = ligne?.venteParConditionnement ? lineMultiplier(ligne) : 1;
+    const voulu = (ligne ? Number(computeLineQuantiteReelle(ligne)) : 0) + ajout;
+    if (voulu > (stock.quantiteDisponible || 0)) {
+      annoncerScan(false, 'Stock insuffisant', `${nom} : il en reste ${stock.quantiteDisponible || 0}.`);
+      return;
+    }
+    if (ligne) {
+      const champ = ligne.venteParConditionnement ? 'quantiteConditionnement' : 'quantite';
+      const quantite = (Number(ligne[champ]) || 0) + 1;
+      setLines(prev => prev.map((l, i) => (i === index ? { ...l, [champ]: quantite } : l)));
+      annoncerScan(true, `${nom} × ${quantite}`);
+    } else {
+      handleProductSelect(String(stock.id));
+      annoncerScan(true, `${nom} ajouté`);
+    }
+  };
+  useScanner(scanner);
 
   // Add a product selected from SearchableSelect into the cart
   const handleProductSelect = (stockIdStr?: string | null) => {
@@ -460,29 +492,34 @@ const VenteEnEspece: React.FC = () => {
                           </div>
                           <div className="col-12 col-sm-8">
                             <label className="form-label small mb-1 visually-hidden">Rechercher un produit</label>
-                            <SearchableSelect
-                              options={stocks.map(s => {
-                                const prodName = (s.produit && (s.produit.nomProduit || s.produit.nom)) || (`Stock ${s.id}`);
-                                const mult = s.produit?.nombreUnitesParConditionnement || 0;
-                                const unitLabel = s.produit?.unite?.libelle || 'emballage';
-                                const multPart = mult && mult > 1 ? ` — 1 ${unitLabel} = ${mult} unités` : '';
-                                const packagingLabel = (() => {
-                                  const u = Number(s.quantiteDisponible || 0);
-                                  if (!mult || mult <= 1) return `${u} unité${u > 1 ? 's' : ''}`;
-                                  const full = Math.floor(u / mult);
-                                  const rem = u % mult;
-                                  if (rem === 0) return `${u} unités (${full} carton${full > 1 ? 's' : ''})`;
-                                  const openPart = rem > 1 ? `${rem} unités ouvertes` : `${rem} unité ouverte`;
-                                  const fullPart = full > 0 ? `${full} carton${full > 1 ? 's' : ''} + ` : '';
-                                  return `${u} unités (${fullPart}${openPart})`;
-                                })();
-                                const depotLabel = (locationType === 'MAGASIN') ? (s.magasin?.nom || s.magasin?.nomMagasin || String(s.magasin?.magasinId || '') || 'Dépôt magasin') : (currentBoutique?.nom || s.boutique?.nom || 'Dépôt boutique');
-                                return { value: String(s.id), label: `${prodName}${multPart} — Stock : ${packagingLabel}`, depot: depotLabel };
-                              })}
-                              value={null}
-                              onChange={(v) => handleProductSelect(v as string)}
-                              placeholder="Rechercher un produit..."
-                            />
+                            <div className="d-flex gap-2">
+                              <div className="flex-grow-1">
+                                <SearchableSelect
+                                  options={stocks.map(s => {
+                                    const prodName = (s.produit && (s.produit.nomProduit || s.produit.nom)) || (`Stock ${s.id}`);
+                                    const mult = s.produit?.nombreUnitesParConditionnement || 0;
+                                    const unitLabel = s.produit?.unite?.libelle || 'emballage';
+                                    const multPart = mult && mult > 1 ? ` — 1 ${unitLabel} = ${mult} unités` : '';
+                                    const packagingLabel = (() => {
+                                      const u = Number(s.quantiteDisponible || 0);
+                                      if (!mult || mult <= 1) return `${u} unité${u > 1 ? 's' : ''}`;
+                                      const full = Math.floor(u / mult);
+                                      const rem = u % mult;
+                                      if (rem === 0) return `${u} unités (${full} carton${full > 1 ? 's' : ''})`;
+                                      const openPart = rem > 1 ? `${rem} unités ouvertes` : `${rem} unité ouverte`;
+                                      const fullPart = full > 0 ? `${full} carton${full > 1 ? 's' : ''} + ` : '';
+                                      return `${u} unités (${fullPart}${openPart})`;
+                                    })();
+                                    const depotLabel = (locationType === 'MAGASIN') ? (s.magasin?.nom || s.magasin?.nomMagasin || String(s.magasin?.magasinId || '') || 'Dépôt magasin') : (currentBoutique?.nom || s.boutique?.nom || 'Dépôt boutique');
+                                    return { value: String(s.id), label: `${prodName}${multPart} — Stock : ${packagingLabel}`, depot: depotLabel, motsCles: s.produit?.codeBarres || undefined };
+                                  })}
+                                  value={null}
+                                  onChange={(v) => handleProductSelect(v as string)}
+                                  placeholder="Rechercher un produit (nom ou code-barres)..."
+                                />
+                              </div>
+                              <BoutonScanCamera onScan={scanner} />
+                            </div>
                           </div>
                         </div>
                       </div>

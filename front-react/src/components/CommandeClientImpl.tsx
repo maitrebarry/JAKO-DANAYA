@@ -13,6 +13,8 @@ import RequirePermission from './RequirePermission';
 import { useUser } from '../contexts/UserContext';
 import PhoneWithDial from './PhoneWithDial';
 import { API, withApi } from '../config/api';
+import { annoncerScan, cleCodeBarres, useScanner } from '../utils/scanner';
+import BoutonScanCamera from './BoutonScanCamera';
 
 interface Stock {
   id: number;
@@ -20,6 +22,7 @@ interface Stock {
   produit: {
     id: number;
     nomProduit: string;
+    codeBarres?: string | null;
     prixAchat: number;
     prixDetail?: number;
     prixEnGros?: number;
@@ -473,6 +476,35 @@ const CommandeClient: React.FC = () => {
       setError(err.message || 'Erreur inconnue');
     }
   };
+
+  // Article scanné : il entre au panier, ou sa quantité augmente de 1 s'il y est déjà.
+  const scanner = (code: string) => {
+    if (loading || submitting || showClientModal) return;
+    const cle = cleCodeBarres(code);
+    const stock = cle ? stocks.find(s => cleCodeBarres(s.produit?.codeBarres) === cle) : undefined;
+    if (!stock) {
+      annoncerScan(false, 'Produit inconnu', `Aucun produit de cet emplacement n'a le code ${code}.`);
+      return;
+    }
+    const nom = getProductDisplayName(stock);
+    const ligne = cart.find(item => item.id_stock === stock.id);
+    const parEmballage = !!ligne?.venteParConditionnement;
+    const actuel = Number(parEmballage ? ligne?.quantiteConditionnement : ligne?.quantite) || 0;
+    const unites = (actuel + 1) * (ligne && parEmballage ? multiplierForItem(ligne, stock) : 1);
+    if (unites > (stock.quantiteDisponible || 0)) {
+      annoncerScan(false, 'Stock insuffisant', `${nom} : il en reste ${stock.quantiteDisponible || 0}.`);
+      return;
+    }
+    if (ligne) {
+      if (parEmballage) updateConditionnementQuantity(ligne.uid, actuel + 1);
+      else updateQuantity(ligne.uid, actuel + 1);
+      annoncerScan(true, `${nom} × ${actuel + 1}`);
+    } else {
+      handleProductSelect(String(stock.id));
+      annoncerScan(true, `${nom} ajouté`);
+    }
+  };
+  useScanner(scanner);
 
   const handleProductSelect = (stockId: string) => {
     try {
@@ -1117,32 +1149,38 @@ const CommandeClient: React.FC = () => {
                           </div>
                           <div className="col-12 col-sm-8">
                             <label className="form-label small mb-1 visually-hidden">Sélectionner un produit</label>
-                            <SearchableSelect
-                              options={stocks.map((stock) => {
-                                const mult = getProduitMultiplicateur(stock);
-                                const unitLabel = (stock?.produit as any)?.unite?.libelle ?? 'carton';
-                                const multLabel = mult > 1 ? ` - ${mult}u/${unitLabel}` : '';
-                                const price = stock.produit?.prixAchat ?? 0;
-                                const prodName = getProductDisplayName(stock);
-                                const multPart = (mult && mult > 1) ? ` — 1 ${unitLabel} = ${mult} unités` : '';
-                                const depotLabel = (locationType === 'MAGASIN') ? (stock.magasin?.nom || stock.magasin?.nomMagasin || String(stock.magasin?.magasinId || '') || 'Dépôt magasin') : (currentBoutique?.nom || stock.boutique?.nom || 'Dépôt boutique');
-                                return {
-                                  value: stock.id,
-                                  label: `${prodName}${multLabel} - ${fmt(Number(price))}${multPart} — Stock : ${formatPackaging(stock.quantiteDisponible || 0, mult)}`,
-                                  depot: depotLabel
-                                };
-                              })}
-                              value={selectedStockOption}
-                              onChange={(val) => {
-                                setSelectedStockOption(val);
-                                if (val !== null) {
-                                  handleProductSelect(String(val));
-                                  setTimeout(() => setSelectedStockOption(null), 0);
-                                }
-                              }}
-                              placeholder="Sélectionner un produit"
-                              allowClear={true}
-                            />
+                            <div className="d-flex gap-2">
+                              <div className="flex-grow-1">
+                                <SearchableSelect
+                                  options={stocks.map((stock) => {
+                                    const mult = getProduitMultiplicateur(stock);
+                                    const unitLabel = (stock?.produit as any)?.unite?.libelle ?? 'carton';
+                                    const multLabel = mult > 1 ? ` - ${mult}u/${unitLabel}` : '';
+                                    const price = stock.produit?.prixAchat ?? 0;
+                                    const prodName = getProductDisplayName(stock);
+                                    const multPart = (mult && mult > 1) ? ` — 1 ${unitLabel} = ${mult} unités` : '';
+                                    const depotLabel = (locationType === 'MAGASIN') ? (stock.magasin?.nom || stock.magasin?.nomMagasin || String(stock.magasin?.magasinId || '') || 'Dépôt magasin') : (currentBoutique?.nom || stock.boutique?.nom || 'Dépôt boutique');
+                                    return {
+                                      value: stock.id,
+                                      label: `${prodName}${multLabel} - ${fmt(Number(price))}${multPart} — Stock : ${formatPackaging(stock.quantiteDisponible || 0, mult)}`,
+                                      depot: depotLabel,
+                                      motsCles: stock.produit?.codeBarres || undefined
+                                    };
+                                  })}
+                                  value={selectedStockOption}
+                                  onChange={(val) => {
+                                    setSelectedStockOption(val);
+                                    if (val !== null) {
+                                      handleProductSelect(String(val));
+                                      setTimeout(() => setSelectedStockOption(null), 0);
+                                    }
+                                  }}
+                                  placeholder="Rechercher un produit (nom ou code-barres)"
+                                  allowClear={true}
+                                />
+                              </div>
+                              <BoutonScanCamera onScan={scanner} />
+                            </div>
                           </div>
                         </div>
                         <div className="d-flex flex-column flex-sm-row justify-content-end gap-2 mt-2">

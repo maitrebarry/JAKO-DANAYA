@@ -10,6 +10,8 @@ export interface Option {
   disabled?: boolean;
   // optional depot label to display as a badge next to the option
   depot?: string;
+  // texte cherché en plus du libellé, sans être affiché (ex : code-barres)
+  motsCles?: string;
 }
 
 interface Props {
@@ -31,7 +33,7 @@ const SearchableSelect: React.FC<Props> = ({ options, value, onChange, placehold
   const filtered = useMemo(() => {
     const q = normalize(query);
     if (!q) return options;
-    return options.filter(o => normalize(o.label).includes(q));
+    return options.filter(o => normalize(`${o.label} ${o.motsCles ?? ''}`).includes(q));
   }, [options, query]);
 
   useEffect(() => setHighlight(0), [filtered]);

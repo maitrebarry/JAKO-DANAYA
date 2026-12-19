@@ -117,6 +117,7 @@
             <div class="info-card-name" th:text="${fournisseurNom}"></div>
             <div th:if="${fournisseurContact != null and !fournisseurContact.isEmpty()}" th:text="${fournisseurContact}"></div>
             <div th:if="${fournisseurLieu != null and !fournisseurLieu.isEmpty()}" th:text="${fournisseurLieu}"></div>
+            <div th:if="${livrePar != null and livrePar != ''}">Livré par : <span th:text="${livrePar}"></span></div>
         </div>
     </td>
     </tr>
@@ -126,7 +127,7 @@
 <table class="sign-row">
     <tr>
     <td class="sign-col">
-        <div class="sign-label">La Boutique :</div>
+        <div class="sign-label">La Boutique :<span th:if="${livrePar != null and livrePar != ''}" th:text="' ' + ${livrePar}"></span></div>
         <span th:if="${signatureBase64 != null}"><img th:src="${signatureBase64}" style="height:48px;" /></span>
         <span th:if="${signatureBase64 == null}">__________________________</span>
     </td>

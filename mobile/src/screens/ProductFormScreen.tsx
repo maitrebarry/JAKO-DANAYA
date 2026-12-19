@@ -4,6 +4,7 @@ import { View, Text, TextInput, ScrollView, Pressable, Image, SafeAreaView, Keyb
 let ImagePicker: any = null;
 import { useApp } from '../store/AppContext';
 import { createProduit, fetchProduit, fetchProduits, updateProduit, fetchConfigurationMarge, createEmballage, updateEmballage, deleteEmballage } from '../services/produit';
+import ScannerModal from '../components/ScannerModal';
 import { useTheme } from '../theme';
 import { showSuccess, showError, showInfo } from '../utils/notify';
 import { useAccess } from '../utils/access';
@@ -88,6 +89,8 @@ export default function ProductFormScreen({ route, navigation }: any) {
 
   const BackHeader = require('../components/BackHeader').default;
   const [nom, setNom] = useState('');
+  const [codeBarres, setCodeBarres] = useState('');
+  const [scannerOuvert, setScannerOuvert] = useState(false);
   const [description, setDescription] = useState(''); // caracteristique
   const [categorie, setCategorie] = useState(''); // not used yet
   const [prixDetail, setPrixDetail] = useState('');
@@ -148,11 +151,15 @@ export default function ProductFormScreen({ route, navigation }: any) {
     if (mode === 'create' && route.params?.initialNomProduit && !nom) {
       setNom(String(route.params.initialNomProduit || ''));
     }
+    if (mode === 'create' && route.params?.initialCode && !codeBarres) {
+      setCodeBarres(String(route.params.initialCode));
+    }
     if (mode === 'edit' && id) {
       (async () => {
         try {
           const p = await fetchProduit(id, token as string);
           setNom(p.nomProduit || '');
+          setCodeBarres(p.codeBarres || '');
           setDescription(p.caracteristique || '');
           setPrixDetail(p.prixDetail ? String(p.prixDetail) : '');
           setPrixEnGros(p.prixEnGros ? String(p.prixEnGros) : '');
@@ -308,6 +315,7 @@ export default function ProductFormScreen({ route, navigation }: any) {
 
       const fd = new FormData();
       fd.append('nomProduit', nom);
+      fd.append('codeBarres', codeBarres.trim());
       fd.append('caracteristique', description);
       // send image URL if chosen, otherwise send a file (imageFile) or empty productImage
       if (imageType === 'url' && imageUrl) {
@@ -519,6 +527,28 @@ export default function ProductFormScreen({ route, navigation }: any) {
                   onBlur={() => console.log('Nom INPUT blur')}
                 />
               </Field>
+
+              <Field theme={theme} label="Code-barres (facultatif)">
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TextInput
+                    placeholder="Scannez ou tapez le numéro"
+                    placeholderTextColor={theme.muted}
+                    value={codeBarres}
+                    onChangeText={setCodeBarres}
+                    maxLength={64}
+                    autoCorrect={false}
+                    style={{ ...inputStyle, marginTop: 0, flex: 1 }}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setScannerOuvert(true)}
+                    accessibilityLabel="Scanner le code-barres"
+                    style={{ backgroundColor: theme.primary, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 }}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '800' }}>Scanner</Text>
+                  </TouchableOpacity>
+                </View>
+              </Field>
+              <ScannerModal visible={scannerOuvert} onClose={() => setScannerOuvert(false)} onCode={(code) => { setCodeBarres(code); setScannerOuvert(false); }} />
 
               <Field theme={theme} label="Image">
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

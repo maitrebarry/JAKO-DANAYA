@@ -287,6 +287,143 @@ class CorrectionsSystemeTest {
 
     // ---------- outils
 
+    @Test
+    void documents_nommentCeluiQuiAFaitLAction_pasCeluiQuiACommande() throws Exception {
+        agentA.setNom("Diallo");
+        agentA.setPrenom("Vendeur");
+        Utilisateur autre = utilisateur("magasinier-a@test.local", a);
+        autre.setNom("Keita");
+        autre.setPrenom("Magasinier");
+        long commande = commanderClient(3);
+        CommandeFournisseur achat = commanderFournisseur(stock, 10, 500);
+
+        agentA = em.find(Utilisateur.class, autre.getId());
+        payer(commande, 1000).andExpect(status().isOk());
+        long livraison = lire(livrer(commande, ligneId(commande), 2).andExpect(status().isOk())).get("id").asLong();
+        long reception = recevoir(achat, 10);
+        appel(agentA, post("/api/commandes-fournisseurs/" + achat.getId() + "/paiement"), Map.of("montant", 1000, "reference", "P"))
+                .andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        long encaisse = em.createQuery("select max(p.id) from PaiementClient p", Long.class).getSingleResult();
+        long paye = em.createQuery("select max(p.id) from Paiement p", Long.class).getSingleResult();
+
+        assertThat(texte("receptions/" + reception)).contains("Reçu par : Keita Magasinier").doesNotContain("Diallo");
+        assertThat(texte("livraisons/" + livraison)).contains("Livré par : Keita Magasinier").doesNotContain("Diallo");
+        assertThat(texte("paiements-clients/" + encaisse)).contains("Encaissé par : Keita Magasinier").doesNotContain("Diallo");
+        assertThat(texte("paiements/" + paye)).contains("Enregistré par : Keita Magasinier").doesNotContain("Diallo");
+        assertThat(texte("commandes-clients/" + commande)).contains("Établi par : Diallo Vendeur");
+
+        // Documents enregistrés avant cette information : la caisse nomme l'encaisseur, sinon la boutique est affichée.
+        em.createNativeQuery("update paiement_client set cree_par = null").executeUpdate();
+        em.createNativeQuery("update reception set cree_par = null").executeUpdate();
+        em.createNativeQuery("update paiement set cree_par = null").executeUpdate();
+        em.clear();
+        assertThat(texte("paiements-clients/" + encaisse)).contains("Encaissé par : Keita Magasinier");
+        assertThat(texte("receptions/" + reception)).contains("Reçu par : A");
+        assertThat(texte("paiements/" + paye)).doesNotContain("Enregistré par");
+    }
+
+    @Test
+    void codeBarres_uniqueDansLaBoutique_etDonneALEcranDeVente() throws Exception {
+        for (String nom : List.of("PRODUIT_CREER", "PRODUIT_MODIFIER", "PRODUIT_LECTURE")) {
+            Permission p = permissionRepository.findByName(nom).orElseGet(() -> {
+                Permission x = new Permission();
+                x.setName(nom);
+                return permissionRepository.save(x);
+            });
+            agentA.getPermissions().add(p);
+            agentB.getPermissions().add(p);
+        }
+        em.flush();
+        long lait = lire(creerProduit(agentA, "Lait", " 0123456789012 ").andExpect(status().isOk())).get("id").asLong();
+        em.flush();
+        em.clear();
+        // Même article lu sans le zéro de tête : c'est le même code.
+        assertThat(lire(creerProduit(agentA, "Sucre", "123456789012").andExpect(status().isBadRequest())).get("error").asText()).contains("Lait");
+        creerProduit(agentB, "Lait", "0123456789012").andExpect(status().isOk());
+        creerProduit(agentA, "Savon", "").andExpect(status().isOk());
+        creerProduit(agentA, "Bougie", null).andExpect(status().isOk());
+
+        boolean trouve = false;
+        for (JsonNode s : lire(appel(agentA, get("/api/stocks"), null))) {
+            if (s.get("produit").get("id").asLong() == lait) {
+                trouve = true;
+                assertThat(s.get("produit").get("codeBarres").asText()).isEqualTo("0123456789012");
+            }
+        }
+        assertThat(trouve).isTrue();
+
+        // Ancienne appli mobile : sans le champ, le code reste ; son propre code n'est pas un doublon ; vide, il s'efface.
+        modifierProduit(lait, null).andExpect(status().isOk());
+        assertThat(codeDe(lait)).isEqualTo("0123456789012");
+        modifierProduit(lait, "0123456789012").andExpect(status().isOk());
+        modifierProduit(lait, "").andExpect(status().isOk());
+        assertThat(codeDe(lait)).isNull();
+    }
+
+    @Autowired private com.smboutique.api.service.ProduitService produitService;
+
+    @Test
+    void importExcel_litLesCodesBarres_memeSaisisCommeNombres() throws Exception {
+        em.flush();
+        produitService.importFromExcel(classeur(new Object[][]{{"Eau", 3274080005003d}, {"Jus", "0012345678905"}, {"Pain", null}}), agentA);
+        em.flush();
+        em.clear();
+        assertThat(produitRepository.findAvecCodeBarres(a.getId()).stream().map(Produit::getCodeBarres))
+                .containsExactlyInAnyOrder("3274080005003", "0012345678905");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> produitService.importFromExcel(
+                classeur(new Object[][]{{"Copie", "3274080005003"}}), agentA))
+                .isInstanceOfSatisfying(com.smboutique.api.exception.ImportValidationException.class,
+                        e -> assertThat(e.getErrors().toString()).contains("Eau"));
+    }
+
+    @Autowired private ProduitRepository produitRepository;
+
+    private org.springframework.mock.web.MockMultipartFile classeur(Object[][] lignes) throws Exception {
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(); var out = new java.io.ByteArrayOutputStream()) {
+            var f = wb.createSheet();
+            var entete = f.createRow(0);
+            entete.createCell(0).setCellValue("nomProduit");
+            entete.createCell(1).setCellValue("codeBarres");
+            for (int i = 0; i < lignes.length; i++) {
+                var l = f.createRow(i + 1);
+                l.createCell(0).setCellValue((String) lignes[i][0]);
+                if (lignes[i][1] instanceof Double d) l.createCell(1).setCellValue(d);
+                else if (lignes[i][1] != null) l.createCell(1).setCellValue((String) lignes[i][1]);
+            }
+            wb.write(out);
+            return new org.springframework.mock.web.MockMultipartFile("file", "p.xlsx", null, out.toByteArray());
+        }
+    }
+
+    private String codeDe(long id) {
+        em.flush();
+        em.clear();
+        return em.find(Produit.class, id).getCodeBarres();
+    }
+
+    private ResultActions creerProduit(Utilisateur qui, String nom, String code) throws Exception {
+        return appel(qui, champs(post("/api/produits"), nom, code), null);
+    }
+
+    private ResultActions modifierProduit(long id, String code) throws Exception {
+        return appel(agentA, champs(put("/api/produits/" + id), "Lait", code), null);
+    }
+
+    private MockHttpServletRequestBuilder champs(MockHttpServletRequestBuilder r, String nom, String code) {
+        r.param("nomProduit", nom).param("productImage", "").param("prixEnGros", "").param("prixDetail", "").param("prixAchat", "500")
+                .param("alerteStock", "").param("quantiteInitiale", "5");
+        return code == null ? r : r.param("codeBarres", code);
+    }
+
+    private String texte(String document) throws Exception {
+        byte[] pdf = appel(agentA, get("/api/" + document + "/pdf"), null).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var doc = org.apache.pdfbox.pdmodel.PDDocument.load(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(doc).replaceAll("\\s+", " ");
+        }
+    }
+
     private long vendre(int quantite, int remise) throws Exception {
         int total = quantite * 1000;
         return lire(appel(agentA, post("/api/ventes/cash"), Map.of("reference", "V-" + System.nanoTime(), "total", total, "remise", remise,

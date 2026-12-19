@@ -72,6 +72,9 @@ public class ProduitController {
     private ProduitService produitService;
 
     @Autowired
+    private com.smboutique.api.repository.ProduitRepository produitRepository;
+
+    @Autowired
     private UtilisateurService utilisateurService;
 
     @Autowired
@@ -192,13 +195,17 @@ public class ProduitController {
                                  @RequestParam(value = "nombreUnitesParConditionnement", required = false) String nombreUnitesParConditionnement,
                                  @RequestParam("quantiteInitiale") String quantiteInitiale,
                                  @RequestParam(value = "magasinIds", required = false) List<Long> magasinIds,
-                                 @RequestParam(value = "caracteristique", required = false) String caracteristique) throws IOException {
+                                 @RequestParam(value = "caracteristique", required = false) String caracteristique,
+                                 @RequestParam(value = "codeBarres", required = false) String codeBarres) throws IOException {
         Utilisateur current = getCurrentUser();
         if (!hasPermission(current, "PRODUIT_CREER") && !isSuperAdmin(current)) {
             return ResponseEntity.status(403).body("Permission manquante : PRODUIT_CREER");
         }
+        ResponseEntity<?> refusCode = refusSiCodeBarresPris(codeBarres, current.getBoutique(), null);
+        if (refusCode != null) return refusCode;
         Produit produit = new Produit();
         produit.setNomProduit(nomProduit);
+        produit.setCodeBarres(com.smboutique.api.util.CodeBarres.nettoyer(codeBarres));
         if (caracteristique != null) {
             produit.setCaracteristique(caracteristique);
         }
@@ -375,16 +382,28 @@ public class ProduitController {
                                                  @RequestParam(value = "nombreUnitesParConditionnement", required = false) String nombreUnitesParConditionnement,
                                                  @RequestParam(value = "quantiteInitiale", required = false) String quantiteInitiale,
                                                  @RequestParam(value = "magasinIds", required = false) List<Long> magasinIds,
-                                                 @RequestParam(value = "caracteristique", required = false) String caracteristique) throws IOException {
+                                                 @RequestParam(value = "caracteristique", required = false) String caracteristique,
+                                                 @RequestParam(value = "codeBarres", required = false) String codeBarres) throws IOException {
         Utilisateur current = getCurrentUser();
         if (!hasPermission(current, "PRODUIT_MODIFIER") && !isSuperAdmin(current)) {
             return ResponseEntity.status(403).body("Permission manquante : PRODUIT_MODIFIER");
         }
         Optional<Produit> produitOpt = produitService.findById(id);
 
+        if (produitOpt.isPresent()) {
+            com.smboutique.api.model.Boutique boutique = produitOpt.get().getStocks() == null ? null : produitOpt.get().getStocks().stream()
+                    .map(Stock::getBoutique).filter(Objects::nonNull).findFirst().orElse(null);
+            ResponseEntity<?> refusCode = refusSiCodeBarresPris(codeBarres, boutique, id);
+            if (refusCode != null) return refusCode;
+        }
+
         return produitOpt
                 .map(produit -> {
                     produit.setNomProduit(nomProduit);
+                    // Absent (ancienne appli mobile) : on garde le code ; vide : on l'efface.
+                    if (codeBarres != null) {
+                        produit.setCodeBarres(com.smboutique.api.util.CodeBarres.nettoyer(codeBarres));
+                    }
                     // Optional caracteristique
                     if (caracteristique != null) {
                         produit.setCaracteristique(caracteristique);
@@ -600,6 +619,21 @@ public class ProduitController {
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(java.util.Map.of("error", e.getMessage()));
         }
+    }
+
+    /** Deux produits d'une même boutique ne peuvent pas partager un code : le scan ne saurait pas lequel vendre. */
+    private ResponseEntity<?> refusSiCodeBarresPris(String code, com.smboutique.api.model.Boutique boutique, Long produitId) {
+        String propre = com.smboutique.api.util.CodeBarres.nettoyer(code);
+        if (propre == null) return null;
+        if (propre.length() > 64) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Ce code-barres est trop long."));
+        }
+        if (boutique == null) return null;
+        return produitRepository.findByBoutiqueIdAndCleCodeBarres(boutique.getId(), com.smboutique.api.util.CodeBarres.cle(propre)).stream()
+                .filter(p -> !p.getId().equals(produitId))
+                .findFirst()
+                .map(p -> ResponseEntity.badRequest().body(Map.of("error", "Ce code-barres est déjà celui du produit « " + p.getNomProduit() + " ».")))
+                .orElse(null);
     }
 
     private void enrichProduitResponse(Produit produit) {

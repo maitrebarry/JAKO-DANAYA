@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
         @Index(name = "idx_reception_id_commande_fournisseur", columnList = "id_commande_fournisseur"),
         @Index(name = "idx_reception_id_boutique", columnList = "id_boutique")
 })
+@EntityListeners(org.springframework.data.jpa.domain.support.AuditingEntityListener.class)
 public class Reception {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -42,4 +43,10 @@ public class Reception {
 
     @Column(name = "annule_reason")
     private String annuleReason;
+
+    /** Utilisateur qui a enregistré ce document ; vide pour les anciens. */
+    @org.springframework.data.annotation.CreatedBy
+    @Column(name = "cree_par", updatable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Long creePar;
 }

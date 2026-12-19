@@ -9,4 +9,5 @@ import java.util.List;
 public interface CaisseTransactionRepository extends JpaRepository<CaisseTransaction, Long> {
     List<CaisseTransaction> findByReferenceCaisse(String referenceCaisse);
     List<CaisseTransaction> findByBoutiqueId(Long boutiqueId);
+    java.util.Optional<CaisseTransaction> findFirstByPaiementIdAndCommandeIdAndTypeOrderByIdAsc(Long paiementId, Long commandeId, CaisseTransaction.TransactionType type);
 }

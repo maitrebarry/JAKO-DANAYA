@@ -373,6 +373,13 @@ public class ProduitServiceImpl implements ProduitService {
             // téléchargement le plus lent, pas à leur somme. Occupe 2-60% de la barre de progression.
             Map<String, String> prefetchedImages = prefetchProductImages(sheet, colIndex, jobId);
 
+            Map<String, String> codesPris = new HashMap<>();
+            if (importBoutiqueId != null && colIndex.containsKey("codeBarres")) {
+                for (Produit p : produitRepository.findAvecCodeBarres(importBoutiqueId)) {
+                    codesPris.put(com.smboutique.api.util.CodeBarres.cle(p.getCodeBarres()), p.getNomProduit());
+                }
+            }
+
             for (int r = 1; r <= sheet.getLastRowNum(); r++) {
                 Row row = sheet.getRow(r);
                 if (row == null) continue;
@@ -414,6 +421,19 @@ public class ProduitServiceImpl implements ProduitService {
                     // Create produit
                     Produit produit = new Produit();
                     produit.setNomProduit(nomProduit);
+                    String codeBarres = com.smboutique.api.util.CodeBarres.nettoyer(getCodeCell(row, colIndex.getOrDefault("codeBarres", -1)));
+                    if (codeBarres != null) {
+                        if (codeBarres.length() > 64) {
+                            errors.add("Ligne " + (r+1) + ": code-barres trop long");
+                            throw new com.smboutique.api.exception.ImportValidationException(errors);
+                        }
+                        String dejaPris = codesPris.putIfAbsent(com.smboutique.api.util.CodeBarres.cle(codeBarres), nomProduit);
+                        if (dejaPris != null) {
+                            errors.add("Ligne " + (r+1) + ": le code-barres " + codeBarres + " est déjà celui du produit « " + dejaPris + " »");
+                            throw new com.smboutique.api.exception.ImportValidationException(errors);
+                        }
+                        produit.setCodeBarres(codeBarres);
+                    }
                     String productImageUrl = getStringCell(row, colIndex.getOrDefault("productImage", -1));
                     String caracteristique = getStringCell(row, colIndex.getOrDefault("caracteristique", -1));
                     if (caracteristique != null && !caracteristique.trim().isEmpty()) {
@@ -717,6 +737,16 @@ public class ProduitServiceImpl implements ProduitService {
         return c.toString();
     }
 
+    // Excel garde souvent un code-barres comme un nombre : String.valueOf donnerait "3.27E12".
+    private String getCodeCell(Row row, Integer idx) {
+        if (idx == null || idx < 0) return null;
+        Cell c = row.getCell(idx);
+        if (c != null && c.getCellType() == CellType.NUMERIC) {
+            return new java.math.BigDecimal(c.getNumericCellValue()).toBigInteger().toString();
+        }
+        return getStringCell(row, idx);
+    }
+
     private String getHeaderCellValue(Cell cell) {
         if (cell == null) return null;
         if (cell.getCellType() == CellType.STRING) return cell.getStringCellValue();
@@ -752,6 +782,10 @@ public class ProduitServiceImpl implements ProduitService {
             Map.entry("alertestock", "alerteStock"),
             Map.entry("productimage", "productImage"),
             Map.entry("caracteristique", "caracteristique"),
+            Map.entry("codebarres", "codeBarres"),
+            Map.entry("codebarre", "codeBarres"),
+            Map.entry("barcode", "codeBarres"),
+            Map.entry("ean", "codeBarres"),
             Map.entry("emballages", "emballages"),
             Map.entry("emballage", "emballages"),
             Map.entry("conditionnements", "emballages")
@@ -937,7 +971,7 @@ public class ProduitServiceImpl implements ProduitService {
             headerFont.setBold(true);
             headerStyle.setFont(headerFont);
 
-            // Mêmes 9 colonnes, mêmes noms, même ordre que le modèle d'import (produits_template.xlsx) :
+            // Mêmes 10 colonnes, mêmes noms, même ordre que le modèle d'import (produits_template.xlsx) :
             // un fichier exporté doit pouvoir être réimporté tel quel sans réédition manuelle des en-têtes.
             String[] headers = new String[] {
                     "nomProduit",
@@ -948,7 +982,8 @@ public class ProduitServiceImpl implements ProduitService {
                     "quantiteInitiale",
                     "emballages",
                     "productImage",
-                    "caracteristique"
+                    "caracteristique",
+                    "codeBarres"
             };
 
             Row header = sheet.createRow(0);
@@ -1005,6 +1040,7 @@ public class ProduitServiceImpl implements ProduitService {
                 row.createCell(6).setCellValue(emballagesColumn);
                 row.createCell(7).setCellValue(produit.getProductImage() != null ? produit.getProductImage() : "");
                 row.createCell(8).setCellValue(produit.getCaracteristique() != null ? produit.getCaracteristique() : "");
+                row.createCell(9).setCellValue(produit.getCodeBarres() != null ? produit.getCodeBarres() : "");
             }
 
             for (int i = 0; i < headers.length; i++) {

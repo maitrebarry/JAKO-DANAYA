@@ -84,7 +84,7 @@
         <div class="info-card">
             <div class="info-card-title"><span class="info-card-badge">D</span>Détail du paiement</div>
             <div>Établi le : <span th:text="${datePaiementFormatted}"></span></div>
-            <div>Par : <span th:text="${paiementPar}"></span></div>
+            <div th:if="${paiementPar != null and paiementPar != ''}">Enregistré par : <span th:text="${paiementPar}"></span></div>
         </div>
     </td>
     </tr>

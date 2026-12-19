@@ -331,6 +331,7 @@ public class MagasinController {
                             java.util.Map<String, Object> p = new java.util.HashMap<>();
                             p.put("id", s.getProduit().getId());
                             p.put("nomProduit", s.getProduit().getNomProduit());
+                            p.put("codeBarres", s.getProduit().getCodeBarres());
                             p.put("prixAchat", s.getProduit().getPrixAchat());
                             p.put("prixDetail", s.getProduit().getPrixDetail());
                             p.put("prixEnGros", s.getProduit().getPrixEnGros());

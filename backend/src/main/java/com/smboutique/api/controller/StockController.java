@@ -71,6 +71,7 @@ public class StockController {
             StockDTO.ProduitDTO produitDTO = new StockDTO.ProduitDTO();
             produitDTO.setId(stock.getProduit().getId());
             produitDTO.setNomProduit(stock.getProduit().getNomProduit());
+            produitDTO.setCodeBarres(stock.getProduit().getCodeBarres());
             produitDTO.setPrixAchat(stock.getProduit().getPrixAchat());
             produitDTO.setPrixDetail(stock.getProduit().getPrixDetail());
             produitDTO.setPrixEnGros(stock.getProduit().getPrixEnGros());

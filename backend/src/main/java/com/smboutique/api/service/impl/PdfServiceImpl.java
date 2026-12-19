@@ -281,6 +281,7 @@ public class PdfServiceImpl implements PdfService {
 
             // Commande fournisseur : le fournisseur externe fournit, la boutique est le client.
             ctx.setVariable("docTitle", "FACTURE DE COMMANDE");
+            ctx.setVariable("etabliPar", nomComplet(commande.getUtilisateur()));
             // La boutique est le client ici (elle achète) : sa signature va du côté "Client".
             ctx.setVariable("boutiqueSignatureOnLeft", false);
             try {
@@ -412,6 +413,17 @@ public class PdfServiceImpl implements PdfService {
 
     private static java.util.Map<String, Object> ligneExemple(String nom, String qte, String prix, String montant) {
         return java.util.Map.of("designation", nom, "qteLabel", qte, "prixLabel", prix, "montantLabel", montant);
+    }
+
+    private static String nomComplet(com.smboutique.api.model.Utilisateur u) {
+        if (u == null) return "";
+        return java.util.stream.Stream.of(u.getNom(), u.getPrenom())
+                .filter(x -> x != null && !x.isBlank()).collect(java.util.stream.Collectors.joining(" "));
+    }
+
+    /** Nom de l'utilisateur, ou vide s'il n'est pas connu. */
+    private String nomUtilisateur(Long id) {
+        return id == null ? "" : utilisateurService.findById(id).map(PdfServiceImpl::nomComplet).orElse("");
     }
 
     private String sanitizeCurrencySymbol(String s) {
@@ -697,9 +709,7 @@ public class PdfServiceImpl implements PdfService {
             ctx.setVariable("lignes", lignes);
             ctx.setVariable("logoBase64", inv.getBoutique() != null ? brandingDataUri(inv.getBoutique().getLogo()) : null);
             ctx.setVariable("reference", inv.getReference());
-            ctx.setVariable("par", inv.getUtilisateur() == null ? ""
-                    : java.util.stream.Stream.of(inv.getUtilisateur().getPrenom(), inv.getUtilisateur().getNom())
-                            .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" ")));
+            ctx.setVariable("par", nomComplet(inv.getUtilisateur()));
             ctx.setVariable("dateInventaireFormatted", inv.getDateInventaire() == null ? ""
                     : inv.getDateInventaire().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
 
@@ -850,6 +860,7 @@ public class PdfServiceImpl implements PdfService {
             ctx.setVariable("boutiqueAdresse", boutiqueAdresse);
 
             ctx.setVariable("docTitle", "BON DE RÉCEPTION");
+            ctx.setVariable("recuPar", nomUtilisateur(reception.getCreePar()));
             try {
                 com.smboutique.api.model.Fournisseur f = reception.getCommandeFournisseur() != null ? reception.getCommandeFournisseur().getFournisseur() : null;
                 String fNom = f != null ? (((f.getPrenom() != null ? f.getPrenom() + " " : "") + (f.getNom() != null ? f.getNom() : "")).trim()) : "";
@@ -1202,6 +1213,7 @@ public class PdfServiceImpl implements PdfService {
 
             // Commande client : la boutique est le fournisseur, le client externe est le client.
             ctx.setVariable("docTitle", "FACTURE DE COMMANDE");
+            ctx.setVariable("etabliPar", nomComplet(commande.getUtilisateur()));
             // La boutique est le fournisseur ici (elle vend) : sa signature va du côté "Fournisseur".
             ctx.setVariable("boutiqueSignatureOnLeft", true);
             ctx.setVariable("fournisseurNom", !boutiqueNom.isEmpty() ? boutiqueNom : "Boutique");
@@ -1614,6 +1626,13 @@ public class PdfServiceImpl implements PdfService {
             } catch (Exception ignore) {}
             ctx.setVariable("logoBase64", logoData);
             ctx.setVariable("docTitle", "BON DE DÉPENSE");
+            ctx.setVariable("createurNom", nomUtilisateur(dep.getCreateurId()));
+            java.time.format.DateTimeFormatter jourHeure = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            ctx.setVariable("validatorNom", nomUtilisateur(dep.getValidatorId()));
+            ctx.setVariable("validatedAtFormatted", dep.getValidatedAt() != null ? dep.getValidatedAt().format(jourHeure) : "");
+            ctx.setVariable("annuleParNom", nomUtilisateur(dep.getAnnulePar()));
+            ctx.setVariable("annuleAtFormatted", dep.getAnnuleAt() != null ? dep.getAnnuleAt().format(jourHeure) : "");
+            ctx.setVariable("annuleReason", dep.getAnnuleReason());
 
             try {
                 if (dep.getCreatedAt() != null) {
@@ -2119,15 +2138,8 @@ public class PdfServiceImpl implements PdfService {
                     ctx.setVariable("montantPayeThisLabel", (montantPayeThis != null ? montantPayeThis : 0) + " " + deviseSymbole);
                 }
 
-                // Safe payment 'par' label
-                String paiementPar = "";
-                try {
-                    if (paiement.getCommandeFournisseur() != null && paiement.getCommandeFournisseur().getUtilisateur() != null) {
-                        com.smboutique.api.model.Utilisateur u = paiement.getCommandeFournisseur().getUtilisateur();
-                        paiementPar = (u.getNom() != null ? u.getNom() : "") + (u.getPrenom() != null && !u.getPrenom().isEmpty() ? " " + u.getPrenom() : "");
-                    }
-                } catch (Exception ignore) {}
-                ctx.setVariable("paiementPar", paiementPar);
+                // Celui qui a enregistré le paiement, pas celui qui a passé la commande.
+                ctx.setVariable("paiementPar", nomUtilisateur(paiement.getCreePar()));
 
                 // La boutique paie le fournisseur : boutique = client de ce paiement, fournisseur = bénéficiaire.
                 ctx.setVariable("docTitle", "REÇU DE PAIEMENT");
@@ -2297,21 +2309,23 @@ public class PdfServiceImpl implements PdfService {
             ctx.setVariable("fournisseurNom", b != null && b.getNom() != null && !b.getNom().isEmpty() ? b.getNom() : "Boutique");
             ctx.setVariable("fournisseurContact", b != null ? b.getTelephoneLocal() : null);
             ctx.setVariable("fournisseurLieu", b != null ? b.getAdresse() : null);
-            String paiementClientPar = "";
             try {
                 com.smboutique.api.model.ClientGrossiste c = paiement.getCommandeClient() != null ? paiement.getCommandeClient().getClient() : null;
                 String cNom = c != null ? (((c.getNom() != null ? c.getNom() + " " : "") + (c.getPrenom() != null ? c.getPrenom() : "")).trim()) : "";
                 ctx.setVariable("clientNom", !cNom.isEmpty() ? cNom : "Client");
                 ctx.setVariable("clientContact", c != null ? c.getContact() : null);
                 ctx.setVariable("clientLieu", c != null ? c.getVille() : null);
-                if (paiement.getCommandeClient() != null && paiement.getCommandeClient().getUtilisateur() != null) {
-                    com.smboutique.api.model.Utilisateur u = paiement.getCommandeClient().getUtilisateur();
-                    paiementClientPar = (u.getNom() != null ? u.getNom() : "") + (u.getPrenom() != null && !u.getPrenom().isEmpty() ? " " + u.getPrenom() : "");
-                }
             } catch (Exception ignore) {
                 ctx.setVariable("clientNom", "Client");
             }
-            ctx.setVariable("paiementPar", paiementClientPar);
+            // Celui qui a encaissé ; pour les anciens paiements, la caisse en a gardé la trace.
+            Long encaissePar = paiement.getCreePar();
+            if (encaissePar == null && paiement.getCommandeClient() != null) {
+                encaissePar = caisseTransactionRepository.findFirstByPaiementIdAndCommandeIdAndTypeOrderByIdAsc(paiement.getId(),
+                        paiement.getCommandeClient().getId(), com.smboutique.api.model.CaisseTransaction.TransactionType.CREDIT)
+                        .map(com.smboutique.api.model.CaisseTransaction::getUserId).orElse(null);
+            }
+            ctx.setVariable("paiementPar", nomUtilisateur(encaissePar));
 
             String html = templateEngine.process("paiement_client_pdf", ctx);
             // write debug HTML for inspection and log result
@@ -2383,6 +2397,7 @@ public class PdfServiceImpl implements PdfService {
 
             // La boutique livre : elle est le fournisseur de ce document, le client externe est le destinataire.
             ctx.setVariable("docTitle", "BON DE LIVRAISON");
+            ctx.setVariable("livrePar", nomUtilisateur(livraison.getCreePar()));
             ctx.setVariable("fournisseurNom", b != null && b.getNom() != null && !b.getNom().isEmpty() ? b.getNom() : "Boutique");
             ctx.setVariable("fournisseurContact", b != null ? b.getTelephoneLocal() : null);
             ctx.setVariable("fournisseurLieu", b != null ? b.getAdresse() : null);

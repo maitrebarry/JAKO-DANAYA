@@ -11,6 +11,8 @@
     "test:unit": "vitest"
   },
   "dependencies": {
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "chart.js": "^4.5.1",
     "flag-icons": "^7.5.0",
     "intl-tel-input": "^17.0.13",

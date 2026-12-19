@@ -41,6 +41,10 @@ public class Produit {
     @Column(name = "caracteristique", columnDefinition = "TEXT")
     private String caracteristique;
 
+    // Code lu par le scanner (EAN, UPC...) ; unique dans une boutique.
+    @Column(name = "code_barres", length = 64)
+    private String codeBarres;
+
     @Column(name = "prix_detail")
     private Integer prixDetail;
 

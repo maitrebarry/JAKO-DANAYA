@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAccess } from '../utils/access';
 import { showInfo } from '../utils/notify';
 import { useFormatMoney } from '../utils/currency';
+import { codeContient } from '../utils/codeBarres';
 
 export default function ProduitsScreen({ navigation, route }: any) {
   const { token } = useApp();
@@ -57,7 +58,7 @@ export default function ProduitsScreen({ navigation, route }: any) {
     const term = (q || '').toString().toLowerCase().trim();
     let f = items.slice();
     if (term) {
-      f = f.filter(it => (it.nomProduit || '').toString().toLowerCase().includes(term) || (it.caracteristique || '').toString().toLowerCase().includes(term));
+      f = f.filter(it => (it.nomProduit || '').toString().toLowerCase().includes(term) || (it.caracteristique || '').toString().toLowerCase().includes(term) || codeContient(it.codeBarres, term));
     }
     if (lowStockOnly) {
       f = f.filter(it => (it.alerteStock != null) && (Number(it.quantiteInitialeConditionnements || 0) <= Number(it.alerteStock || 0)) );
@@ -67,6 +68,9 @@ export default function ProduitsScreen({ navigation, route }: any) {
     if (sortBy === 'price') f.sort((a: any, b: any) => (Number(b.prixDetail || 0) - Number(a.prixDetail || 0)));
     setFiltered(f);
   }, [q, items, sortBy, lowStockOnly]);
+
+  // Retour du scanner alors que la liste est déjà ouverte.
+  useEffect(() => { if (route.params?.q) setQ(String(route.params.q)); }, [route.params?.q]);
 
   const onRefresh = () => { setRefreshing(true); load(); };
 
@@ -86,7 +90,7 @@ export default function ProduitsScreen({ navigation, route }: any) {
       <View style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.isDark ? '#0f1724' : '#f8fbff', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: theme.isDark ? '#1f2937' : '#dbeafe' }}>
           <Ionicons name="search" size={20} color={theme.muted} />
-          <TextInput placeholder="Rechercher produit" placeholderTextColor={theme.muted} style={{ flex: 1, color: theme.text, fontWeight: '800', minHeight: 42 }} value={q} onChangeText={setQ} />
+          <TextInput placeholder="Nom ou code-barres" placeholderTextColor={theme.muted} style={{ flex: 1, color: theme.text, fontWeight: '800', minHeight: 42 }} value={q} onChangeText={setQ} />
           {access.produitsCreate ? (
             <Pressable onPress={() => navigation.navigate('ProductForm', { mode: 'create' })} style={{ width: 42, height: 42, backgroundColor: theme.primary, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons name="add" size={22} color="#fff" />
