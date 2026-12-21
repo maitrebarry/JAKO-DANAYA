@@ -973,7 +973,7 @@ const CommandeClient: React.FC = () => {
                 Swal.close();
                 Swal.fire('Session expirée', 'Authentification requise. Vous allez être redirigé vers la page de connexion.', 'warning');
                 try { logout(); } catch (e) {}
-                navigate('/login');
+                navigate('/', { replace: true });
                 return;
               }
             } catch (e) { console.debug('auth check failed', e); }
@@ -1012,7 +1012,7 @@ const CommandeClient: React.FC = () => {
         });
         if (res.status === 401) {
           await Swal.fire('Session expirée', 'Authentification requise. Vous allez être redirigé vers la page de connexion.', 'warning');
-          navigate('/login');
+          navigate('/', { replace: true });
           return;
         }
         if (!res.ok) {

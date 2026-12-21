@@ -162,7 +162,7 @@ const InventaireDetail: React.FC = () => {
     } catch (e: any) {
       if (e && e.status === 401) {
         const res = await Swal.fire({ title: 'Authentification requise', text: 'Votre session a expiré. Voulez-vous vous reconnecter ?', icon: 'warning', showCancelButton: true });
-        if (res.isConfirmed) window.location.href = '/login';
+        if (res.isConfirmed) window.location.href = '/';
         return;
       }
       await Swal.fire('Erreur', e && e.message ? e.message : 'Erreur export', 'error');

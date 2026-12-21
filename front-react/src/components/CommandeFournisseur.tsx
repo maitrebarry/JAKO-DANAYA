@@ -779,7 +779,7 @@ const CommandeFournisseur: React.FC = () => {
         if (res.status === 401) {
           Swal.close();
           await Swal.fire('Session expirée', 'Authentification requise. Vous allez être redirigé vers la page de connexion.', 'warning');
-          navigate('/login');
+          navigate('/', { replace: true });
           return;
         }
         if (!res.ok) {

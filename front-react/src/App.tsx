@@ -475,6 +475,8 @@ function App() {
               </PrivateRoute>
             }
           />
+          {/* Ancienne adresse de connexion, favoris, liens erronés : retour à la page de connexion au lieu d'une page vide. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </UserProvider>
     </Router>

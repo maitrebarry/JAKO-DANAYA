@@ -97,7 +97,7 @@ const ApercuCommandeClient: React.FC = () => {
             await r.text().catch(() => '');
             Swal.close();
             Swal.fire('Session expirée', 'Authentification requise. Veuillez vous reconnecter.', 'warning');
-            navigate('/login');
+            navigate('/', { replace: true });
             return;
           }
           if (r.ok) { const blob = await r.blob(); const url = URL.createObjectURL(blob); window.open(url, '_blank'); Swal.close(); return; }

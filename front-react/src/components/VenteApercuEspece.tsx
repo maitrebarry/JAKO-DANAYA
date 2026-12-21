@@ -93,7 +93,7 @@ const VenteApercuEspece: React.FC = () => {
       for (const p of tryPaths) {
         try {
           const r = await fetch(p, { headers: { Authorization: `Bearer ${token}` } });
-          if (r.status === 401) { await r.text().catch(() => ''); Swal.close(); Swal.fire('Session expirée', 'Authentification requise. Veuillez vous reconnecter.', 'warning'); navigate('/login'); return; }
+          if (r.status === 401) { await r.text().catch(() => ''); Swal.close(); Swal.fire('Session expirée', 'Authentification requise. Veuillez vous reconnecter.', 'warning'); navigate('/', { replace: true }); return; }
           if (r.ok) { const blob = await r.blob(); const url = URL.createObjectURL(blob); window.open(url, '_blank'); Swal.close(); return; }
           const txt = await r.text().catch(() => '');
           lastErr = `${p} -> ${r.status} ${r.statusText}: ${txt}`;

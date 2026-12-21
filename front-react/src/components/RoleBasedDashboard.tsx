@@ -502,7 +502,7 @@ const RoleBasedDashboard: React.FC = () => {
     if (!token) {
       setError('Utilisateur non connecté');
       setLoading(false);
-      navigate('/login');
+      navigate('/', { replace: true });
       return;
     }
 
