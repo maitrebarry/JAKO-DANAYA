@@ -6,7 +6,9 @@ import App from './App'
 import { registerServiceWorker } from './registerServiceWorker'
 import { installerBoutiqueChoisie } from './config/boutiqueChoisie'
 import { bloquerMoletteSurNombres } from './config/moletteNombres'
+import { proteger as protegerDeLaTraduction } from './config/traductionNavigateur'
 
+protegerDeLaTraduction();
 installerBoutiqueChoisie();
 bloquerMoletteSurNombres();
 
