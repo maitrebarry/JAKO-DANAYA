@@ -233,13 +233,24 @@ public class SubscriptionController {
             @RequestParam(value = "modePaiement", required = false) String modePaiement,
             @RequestParam(value = "transactionRef", required = false) String transactionRef,
             @RequestParam(value = "ownerNote", required = false) String ownerNote,
-            @RequestParam("receipt") MultipartFile receipt
+            @RequestParam("receipt") MultipartFile receipt,
+            @RequestParam(value = "montantLu", required = false) String montantLu,
+            @RequestParam(value = "numeroLu", required = false) String numeroLu,
+            @RequestParam(value = "idRecu", required = false) String idRecu,
+            @RequestParam(value = "montantConteste", required = false) String montantConteste
     ) {
         Utilisateur u = getCurrentUserOrNull();
         if (u == null) return ResponseEntity.status(401).body(Map.of("message", "Authentification requise"));
         try {
             if (receipt == null || receipt.isEmpty()) {
                 return ResponseEntity.badRequest().body(Map.of("message", "La preuve de paiement est obligatoire"));
+            }
+            SubscriptionPaymentService.LectureRecu lecture =
+                    SubscriptionPaymentService.LectureRecu.depuis(montantLu, numeroLu, idRecu, montantConteste);
+            String dejaUtilise = subscriptionPaymentService.paiementUtilisantLeRecu(lecture.idRecu());
+            if (dejaUtilise != null) {
+                return ResponseEntity.badRequest().body(Map.of("message",
+                        "Ce reçu a déjà été envoyé pour un autre paiement (référence " + dejaUtilise + "). Envoyez le reçu de votre nouveau paiement."));
             }
 
             String originalName = receipt.getOriginalFilename() == null ? "receipt.jpg" : receipt.getOriginalFilename();
@@ -284,7 +295,8 @@ public class SubscriptionController {
                             modePaiement,
                             transactionRef,
                             ownerNote,
-                            preuveUrl
+                            preuveUrl,
+                            lecture
                     )
             );
         } catch (IllegalArgumentException ex) {

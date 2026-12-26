@@ -3257,6 +3257,18 @@ const ConfigurationNumerosPaiement = () => {
   const { roles } = useUser();
   const isSuperAdmin = roles.map(r => (r || '').replace(/^ROLE_/i, '').toUpperCase()).includes('SUPERADMIN');
   const [numeros, setNumeros] = useState<Record<string, string>>({ ORANGE_MONEY: '', WAVE: '', MOBICASH: '' });
+  const [anciens, setAnciens] = useState<{ canal: string; numero: string; remplaceLe?: string | null }[]>([]);
+  const chargerAnciens = async () => {
+    try {
+      const res = await fetch(`${API}/admin/subscriptions/payment-numbers/history`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('smb_token')}` },
+      });
+      const data = res.ok ? await res.json() : [];
+      setAnciens(Array.isArray(data) ? data : []);
+    } catch {
+      setAnciens([]);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -3279,7 +3291,7 @@ const ConfigurationNumerosPaiement = () => {
     }
   };
 
-  useEffect(() => { if (isSuperAdmin) charger(); }, [isSuperAdmin]);
+  useEffect(() => { if (isSuperAdmin) { charger(); chargerAnciens(); } }, [isSuperAdmin]);
 
   const enregistrer = async (e: { preventDefault: () => void }) => {
     e.preventDefault();
@@ -3295,7 +3307,8 @@ const ConfigurationNumerosPaiement = () => {
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out?.message || 'Enregistrement impossible');
       setNumeros({ ORANGE_MONEY: out.ORANGE_MONEY, WAVE: out.WAVE, MOBICASH: out.MOBICASH });
-      setMessage('Numéros enregistrés. Les boutiques voient les nouveaux numéros dès leur prochain paiement.');
+      setMessage('Numéros enregistrés. Les boutiques voient les nouveaux numéros dès leur prochain paiement. Les paiements déjà faits sur l’ancien numéro restent reconnus à la validation.');
+      chargerAnciens();
     } catch (e: any) {
       setError(e?.message || 'Enregistrement impossible');
     } finally {
@@ -3344,6 +3357,24 @@ const ConfigurationNumerosPaiement = () => {
               {saving ? 'Enregistrement…' : 'Enregistrer'}
             </button>
           </form>
+        )}
+        {anciens.length > 0 && (
+          <div className="mt-4">
+            <h6>Anciens numéros</h6>
+            <p className="text-muted small mb-2">Un reçu envoyé sur l’un de ces numéros est signalé comme « ancien numéro » à la validation, pas comme une erreur.</p>
+            <table className="table table-sm" style={{ maxWidth: 520 }}>
+              <thead><tr><th>Canal</th><th>Numéro</th><th>Remplacé le</th></tr></thead>
+              <tbody>
+                {anciens.map((a, i) => (
+                  <tr key={`${a.canal}-${a.numero}-${i}`}>
+                    <td>{CANAUX_PAIEMENT.find((c) => c.cle === a.canal)?.libelle || a.canal}</td>
+                    <td>{a.numero}</td>
+                    <td>{a.remplaceLe ? new Date(a.remplaceLe).toLocaleString('fr-FR') : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

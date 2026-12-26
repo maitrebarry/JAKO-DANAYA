@@ -9,6 +9,7 @@ import { showSuccess, showError } from '../utils/notify';
 import { useTheme } from '../theme';
 import { mergeAuthMeResponse } from '../utils/profile';
 import { isSuperAdmin } from '../utils/permissions';
+import ChampMotDePasse from '../components/ChampMotDePasse';
 import { useResponsiveLayout } from '../utils/responsive';
 
 export default function ProfilScreen() {
@@ -285,8 +286,8 @@ export default function ProfilScreen() {
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' }}>
           <View style={{ width: '86%', maxWidth: responsive.formMaxWidth, backgroundColor: theme.surface, padding: responsive.isTablet ? 24 : 16, borderRadius: 10 }}>
             <Text style={{ fontWeight: '800', marginBottom: 8, color: theme.text }}>Changer le mot de passe</Text>
-            <TextInput placeholder="Mot de passe actuel" secureTextEntry value={oldPwd} onChangeText={setOldPwd} style={{ backgroundColor: theme.card, padding: 10, borderRadius: 6, marginBottom: 8, color: theme.text }} />
-            <TextInput placeholder="Nouveau mot de passe" secureTextEntry value={newPwd} onChangeText={setNewPwd} style={{ backgroundColor: theme.card, padding: 10, borderRadius: 6, marginBottom: 8, color: theme.text }} />
+            <ChampMotDePasse placeholder="Mot de passe actuel" placeholderTextColor={theme.muted} value={oldPwd} onChangeText={setOldPwd} iconColor={theme.muted} textStyle={{ color: theme.text }} style={{ backgroundColor: theme.card, padding: 10, borderRadius: 6, marginBottom: 8 }} />
+            <ChampMotDePasse placeholder="Nouveau mot de passe" placeholderTextColor={theme.muted} value={newPwd} onChangeText={setNewPwd} iconColor={theme.muted} textStyle={{ color: theme.text }} style={{ backgroundColor: theme.card, padding: 10, borderRadius: 6, marginBottom: 8 }} />
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
               <Pressable onPress={() => setPwdModal(false)} style={{ padding: 10 }}><Text style={{ color: theme.text }}>Annuler</Text></Pressable>
               <Pressable onPress={doChangePassword} style={{ padding: 10, backgroundColor: theme.primary, borderRadius: 6 }}><Text style={{ color: theme.text }}>Valider</Text></Pressable>

@@ -492,6 +492,14 @@ public class AdminController {
         return ResponseEntity.ok(numerosPaiementService.lire());
     }
 
+    @GetMapping("/subscriptions/payment-numbers/history")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    public ResponseEntity<?> getPaymentNumbersHistory() {
+        ResponseEntity<?> denied = requireSuperAdmin();
+        if (denied != null) return denied;
+        return ResponseEntity.ok(numerosPaiementService.anciens());
+    }
+
     @PutMapping("/subscriptions/payment-numbers")
     @PreAuthorize("hasRole('SUPERADMIN')")
     public ResponseEntity<?> updatePaymentNumbers(@RequestBody(required = false) Map<String, String> body) {
@@ -518,12 +526,14 @@ public class AdminController {
 
     @PostMapping("/subscriptions/payments/{paymentId}/approve")
     @PreAuthorize("hasRole('SUPERADMIN')")
-    public ResponseEntity<?> approveSubscriptionPayment(@PathVariable Long paymentId) {
+    public ResponseEntity<?> approveSubscriptionPayment(@PathVariable Long paymentId,
+                                                        @RequestBody(required = false) Map<String, String> body) {
         ResponseEntity<?> denied = requireSuperAdmin();
         if (denied != null) return denied;
         try {
             Utilisateur current = getCurrentUserOrNull();
-            return ResponseEntity.ok(subscriptionPaymentService.simulateSuccess(current, paymentId));
+            String planCode = body != null ? body.get("planCode") : null;
+            return ResponseEntity.ok(subscriptionPaymentService.simulateSuccess(current, paymentId, planCode));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         } catch (DataAccessException ex) {

@@ -78,18 +78,32 @@ export async function initiateSubscriptionPayment(planCode: string, provider = '
   return res.json();
 }
 
+/** Ce que la lecture automatique a trouvé sur la photo du reçu (tout est facultatif). */
+export type LectureRecuEnvoyee = {
+  montantLu?: number;
+  numeroLu?: string;
+  idRecu?: string;
+  /** Le client dit que le montant lu est faux et a choisi une autre formule. */
+  montantConteste?: boolean;
+};
+
 export async function submitManualSubscriptionPayment(
   planCode: string,
   modePaiement: 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH',
   receipt: File,
   transactionRef?: string,
-  ownerNote?: string
+  ownerNote?: string,
+  lecture?: LectureRecuEnvoyee
 ): Promise<any> {
   const fd = new FormData();
   fd.append('planCode', planCode);
   fd.append('modePaiement', modePaiement);
   if (transactionRef) fd.append('transactionRef', transactionRef);
   if (ownerNote) fd.append('ownerNote', ownerNote);
+  if (lecture?.montantLu) fd.append('montantLu', String(lecture.montantLu));
+  if (lecture?.numeroLu) fd.append('numeroLu', lecture.numeroLu);
+  if (lecture?.idRecu) fd.append('idRecu', lecture.idRecu);
+  if (lecture?.montantConteste) fd.append('montantConteste', 'true');
   fd.append('receipt', receipt);
 
   const res = await fetch(`${API_BASE}/subscription/payments/manual-submit`, {
@@ -97,7 +111,12 @@ export async function submitManualSubscriptionPayment(
     headers: AUTH_HEADER(),
     body: fd,
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) {
+    const brut = await res.text();
+    let message = brut;
+    try { message = JSON.parse(brut)?.message || brut; } catch { /* texte brut */ }
+    throw new Error(message || 'Envoi impossible');
+  }
   return res.json();
 }
 

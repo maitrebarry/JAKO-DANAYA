@@ -6,6 +6,7 @@ import { useTheme } from '../theme';
 import { useApp } from '../store/AppContext';
 import { createUser, listAssignableRoles, listUsers, RoleDTO, updateUser, updateUserStatut, UserDTO } from '../services/admin';
 import { getRoleNames, hasPermission, isSuperAdmin } from '../utils/permissions';
+import ChampMotDePasse from '../components/ChampMotDePasse';
 import { showError, showSuccess } from '../utils/notify';
 
 function roleName(r: any): string {
@@ -368,7 +369,7 @@ export default function ConfigurationUsersScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.muted, marginBottom: 6 }}>{editing ? 'Mot de passe (opt.)' : 'Mot de passe *'}</Text>
-                  <TextInput value={motDePasse} onChangeText={setMotDePasse} placeholder="Mot de passe" placeholderTextColor={theme.muted} secureTextEntry style={{ backgroundColor: theme.surface, borderRadius: 12, padding: 10, color: theme.text, borderWidth: 1, borderColor }} />
+                  <ChampMotDePasse value={motDePasse} onChangeText={setMotDePasse} placeholder="Mot de passe" placeholderTextColor={theme.muted} iconColor={theme.muted} textStyle={{ color: theme.text }} style={{ backgroundColor: theme.surface, borderRadius: 12, padding: 10, borderWidth: 1, borderColor }} />
                 </View>
               </View>
 

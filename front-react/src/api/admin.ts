@@ -193,10 +193,26 @@ export async function fetchAdminSubscriptionPayments(status?: string): Promise<S
   return Array.isArray(data) ? data : [];
 }
 
-export async function approveAdminSubscriptionPayment(paymentId: number): Promise<any> {
+export type AncienNumeroPaiement = { canal: string; numero: string; remplaceLe?: string | null };
+
+/** Numéros de paiement remplacés : un client a pu payer sur l'un d'eux juste avant le changement. */
+export async function fetchAnciensNumerosPaiement(): Promise<AncienNumeroPaiement[]> {
+  try {
+    const res = await fetch(`${API_BASE}/admin/subscriptions/payment-numbers/history`, { headers: AUTH_HEADER() });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+/** planCode : formule retenue par le superadmin, si elle diffère de celle demandée par le client. */
+export async function approveAdminSubscriptionPayment(paymentId: number, planCode?: string): Promise<any> {
   const res = await fetch(`${API_BASE}/admin/subscriptions/payments/${paymentId}/approve`, {
     method: 'POST',
-    headers: AUTH_HEADER(),
+    headers: { ...AUTH_HEADER(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(planCode ? { planCode } : {}),
   });
   if (!res.ok) {
     const t = await res.text().catch(() => '');

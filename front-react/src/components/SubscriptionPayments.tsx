@@ -10,6 +10,7 @@ import {
   type SubscriptionPaymentDTO,
 } from '../api/subscription';
 import { fetchCurrentSubscriptionStatus } from '../api/admin';
+import { lireRecuPaiement, type LectureRecu } from '../utils/lireRecuPaiement';
 
 const SubscriptionPayments: React.FC = () => {
   const defaultManualNumbers = NUMEROS_PAIEMENT_PAR_DEFAUT;
@@ -49,6 +50,38 @@ const SubscriptionPayments: React.FC = () => {
   const [transactionRef, setTransactionRef] = useState('');
   const [ownerNote, setOwnerNote] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  // Lecture automatique du reçu : seule la formule du montant envoyé reste proposée.
+  const [lecture, setLecture] = useState<LectureRecu | null>(null);
+  const [lectureEnCours, setLectureEnCours] = useState(false);
+  const [montantConteste, setMontantConteste] = useState(false);
+
+  useEffect(() => {
+    if (!receiptFile) { setLecture(null); setMontantConteste(false); return; }
+    let actif = true;
+    setLectureEnCours(true);
+    setLecture(null);
+    setMontantConteste(false);
+    const nums = manualNumbers || defaultManualNumbers;
+    lireRecuPaiement(receiptFile, [nums.ORANGE_MONEY, nums.WAVE, nums.MOBICASH].filter(Boolean) as string[])
+      .then((r) => { if (actif) setLecture(r); })
+      .finally(() => { if (actif) setLectureEnCours(false); });
+    return () => { actif = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receiptFile]);
+
+  const formulesDuMontant = useMemo(
+    () => (lecture?.montant ? plans.filter((p) => Number(p.prix) === lecture.montant) : []),
+    [lecture, plans]
+  );
+  const formulesProposees = formulesDuMontant.length && !montantConteste ? formulesDuMontant : plans;
+
+  useEffect(() => {
+    if (lecture?.canal) setModePaiement(lecture.canal);
+    if (formulesDuMontant.length && !montantConteste && !formulesDuMontant.some((p) => p.code === selectedPlan)) {
+      setSelectedPlan(formulesDuMontant[0].code);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lecture, formulesDuMontant, montantConteste]);
 
   const load = async () => {
     setLoading(true);
@@ -87,10 +120,19 @@ const SubscriptionPayments: React.FC = () => {
       await Swal.fire({ icon: 'warning', title: 'Preuve requise', text: 'Veuillez joindre la photo du reçu/message de transfert.' });
       return;
     }
+    if (lectureEnCours) {
+      await Swal.fire({ icon: 'info', title: 'Lecture du reçu en cours', text: 'Patientez quelques secondes, puis renvoyez.' });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const result = await submitManualSubscriptionPayment(selectedPlan, modePaiement, receiptFile, transactionRef, ownerNote);
+      const result = await submitManualSubscriptionPayment(selectedPlan, modePaiement, receiptFile, transactionRef, ownerNote, {
+        montantLu: lecture?.montant,
+        numeroLu: lecture?.numeroDestinataire,
+        idRecu: lecture?.idTransaction,
+        montantConteste,
+      });
       setManualNumbers(result?.manualPaymentNumbers || null);
       await Swal.fire({
         icon: 'success',
@@ -128,7 +170,7 @@ const SubscriptionPayments: React.FC = () => {
             <div className="col-md-4">
               <label className="form-label">Plan</label>
               <select className="form-select" value={selectedPlan} onChange={(e) => setSelectedPlan(e.target.value)} disabled={busy || loading}>
-                {plans.map((p) => (
+                {formulesProposees.map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.libelle} ({p.duree_mois} mois) - {p.prix} {p.devise}
                   </option>
@@ -136,7 +178,7 @@ const SubscriptionPayments: React.FC = () => {
               </select>
             </div>
             <div className="col-md-8 d-flex gap-2 flex-wrap">
-              <button className="btn btn-primary" onClick={onInitiate} disabled={busy || loading || plans.length === 0 || !!pendingPayment}>
+              <button className="btn btn-primary" onClick={onInitiate} disabled={busy || loading || lectureEnCours || plans.length === 0 || !!pendingPayment}>
                 <i className="bi bi-send me-1"></i>Demander validation paiement (manuel)
               </button>
               {pendingPayment && (
@@ -189,6 +231,24 @@ const SubscriptionPayments: React.FC = () => {
               />
             </div>
           </div>
+          {lectureEnCours && <div className="alert alert-info p-2 mt-3 mb-0">Lecture du reçu en cours…</div>}
+          {!lectureEnCours && lecture && (
+            <div className={`alert ${lecture.montant && formulesDuMontant.length ? 'alert-success' : 'alert-warning'} p-2 mt-3 mb-0`}>
+              {!lecture.montant && <>Le montant n'a pas pu être lu sur la photo. Choisissez votre formule : le superadmin vérifiera le reçu.</>}
+              {lecture.montant && formulesDuMontant.length > 0 && !montantConteste && (
+                <>Montant lu sur le reçu : <strong>{lecture.montant.toLocaleString('fr-FR')} FCFA</strong>. Seule la formule de ce prix est proposée.{' '}
+                  <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => setMontantConteste(true)}>Ce n'est pas le bon montant ?</button>
+                </>
+              )}
+              {lecture.montant && formulesDuMontant.length > 0 && montantConteste && <>Choisissez la formule que vous avez payée. Le superadmin comparera avec votre reçu.</>}
+              {lecture.montant && formulesDuMontant.length === 0 && (
+                <>Montant lu sur le reçu : <strong>{lecture.montant.toLocaleString('fr-FR')} FCFA</strong>. Aucune formule n'a ce prix : vérifiez le montant envoyé. Le superadmin vérifiera votre demande.</>
+              )}
+              {lecture.numeroDestinataire && !lecture.numeroConnu && (
+                <div className="mt-1">⚠ Le numéro lu sur le reçu ({lecture.numeroDestinataire}) n'est pas notre numéro de paiement actuel. Vérifiez à qui vous avez envoyé l'argent : le superadmin contrôlera.</div>
+              )}
+            </div>
+          )}
           <small className="text-muted d-block mt-2">
             Flux manuel: vous envoyez une demande, puis le superadmin valide ou rejette.
           </small>

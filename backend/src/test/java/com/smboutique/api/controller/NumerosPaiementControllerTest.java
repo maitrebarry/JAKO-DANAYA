@@ -94,6 +94,29 @@ class NumerosPaiementControllerTest {
                 .andExpect(jsonPath("$.MTN").value("67205736"));
     }
 
+    @Test
+    void lAncienNumeroResteConnu_apresUnChangement() throws Exception {
+        mockMvc.perform(put("/api/admin/subscriptions/payment-numbers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"MOBICASH\":\"60000099\"}")
+                        .with(user("super-numeros@test.local").roles("SUPERADMIN")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/subscriptions/payment-numbers/history").with(user("super-numeros@test.local").roles("SUPERADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numero == '67205736')].canal").value(org.hamcrest.Matchers.hasItem("MOBICASH")))
+                .andExpect(jsonPath("$[?(@.numero == '60000099')]").isEmpty());
+        // Un numéro encore utilisé par un autre canal (Orange et Wave partagent le même) n'est pas « ancien ».
+        mockMvc.perform(put("/api/admin/subscriptions/payment-numbers")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ORANGE_MONEY\":\"70000011\"}")
+                        .with(user("super-numeros@test.local").roles("SUPERADMIN")))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/subscriptions/payment-numbers/history").with(user("super-numeros@test.local").roles("SUPERADMIN")))
+                .andExpect(jsonPath("$[?(@.numero == '74745669')]").isEmpty());
+        mockMvc.perform(get("/api/admin/subscriptions/payment-numbers/history").with(user("proprio-numeros@test.local").roles("PROPRIETAIRE")))
+                .andExpect(status().isForbidden());
+    }
+
     private void utilisateur(String email, Boutique boutique, String role) {
         Utilisateur u = new Utilisateur();
         u.setEmail(email);

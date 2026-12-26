@@ -30,12 +30,16 @@ import {
   fetchCurrentSubscriptionStatus,
   fetchAdminSubscriptionPayments,
   approveAdminSubscriptionPayment,
+  fetchAnciensNumerosPaiement,
+  type AncienNumeroPaiement,
   rejectAdminSubscriptionPayment,
   type SubscriptionPlanDTO,
   type BoutiqueSubscriptionDTO,
   type SubscriptionPaymentAdminDTO,
 } from '../api/admin';
-import { submitManualSubscriptionPayment, fetchSubscriptionPlansForOwner, fetchNumerosPaiement } from '../api/subscription';
+import { ouvrirFenetreReabonnement } from './fenetreReabonnement';
+import { fetchNumerosPaiement } from '../api/subscription';
+import { lireRecuPaiement } from '../utils/lireRecuPaiement';
 
 ChartJS.register(
   CategoryScale,
@@ -303,170 +307,7 @@ const RoleBasedDashboard: React.FC = () => {
     if (!sub || !sub.configured) return;
 
     const renewNow = async () => {
-      try {
-        const currentPlanCode = (sub.planCode || 'MENSUEL').toUpperCase();
-        const plans = await fetchSubscriptionPlansForOwner().catch(() => [] as any[]);
-        const planList = Array.isArray(plans) ? plans : [];
-        const defaultPlanCode = (planList.find((p: any) => String(p?.code || '').toUpperCase() === currentPlanCode)?.code || planList[0]?.code || currentPlanCode || 'MENSUEL') as string;
-        const amountFor = (code: string) => {
-          const p = planList.find((x: any) => String(x?.code || '').toUpperCase() === String(code || '').toUpperCase());
-          const price = p?.prix != null ? Number(p.prix) : null;
-          const currency = p?.devise || 'XOF';
-          return price != null ? `${price} ${currency}` : 'Voir plan actif';
-        };
-        const planSelectOptions = planList.map((p: any) => {
-          const code = String(p?.code || '');
-          const label = String(p?.libelle || code || 'Plan');
-          return `<option value="${code}" ${String(code).toUpperCase() === String(defaultPlanCode).toUpperCase() ? 'selected' : ''}>${label} (${code})</option>`;
-        }).join('');
-        const nums = await fetchNumerosPaiement();
-        let capturedFile: File | null = null;
-        let stream: MediaStream | null = null;
-
-        const stopCamera = () => {
-          if (stream) {
-            stream.getTracks().forEach((t) => t.stop());
-            stream = null;
-          }
-        };
-
-        const ask = await Swal.fire({
-          title: '',
-          html: `
-            <div class="text-start">
-              <div class="bg-primary text-white px-3 py-2 rounded-top">
-                <strong>Se réabonner (manuel)</strong>
-              </div>
-              <div class="border border-top-0 rounded-bottom p-3">
-                <label class="form-label mt-1">Formule d'abonnement</label>
-                <select id="swal-sub-plan" class="swal2-input" style="margin:0 0 10px 0;width:100%">
-                  ${planSelectOptions || `<option value="${defaultPlanCode}" selected>${defaultPlanCode}</option>`}
-                </select>
-                <div class="mb-2"><strong>Montant à payer</strong>: <span id="swal-sub-amount">${amountFor(defaultPlanCode)}</span></div>
-                <div class="mb-2"><strong>Numéros Mobile Money du service</strong></div>
-                <div>Orange Money: ${nums.ORANGE_MONEY}</div>
-                <div>Wave: ${nums.WAVE}</div>
-                <div>MobiCash: ${nums.MOBICASH}</div>
-                <hr />
-                <label class="form-label mt-1">Canal utilisé</label>
-                <select id="swal-sub-mode" class="swal2-input" style="margin:0 0 10px 0;width:100%">
-                  <option value="ORANGE_MONEY">Orange Money</option>
-                  <option value="WAVE">Wave</option>
-                  <option value="MOBICASH">MobiCash</option>
-                </select>
-                <label class="form-label">Référence transfert (optionnel)</label>
-                <input id="swal-sub-ref" class="swal2-input" style="margin:0 0 10px 0;width:100%" placeholder="Ex: OM123456" />
-                <label class="form-label">Photo reçu / message de transfert</label>
-                <button id="swal-open-camera" type="button" class="swal2-confirm swal2-styled" style="display:inline-block;margin:0 8px 10px 0">Ouvrir caméra</button>
-                <input id="swal-sub-proof" type="file" accept="image/*" capture="environment" class="swal2-file" style="display:block;width:100%;margin:0 0 10px 0" />
-                <div id="swal-camera-wrap" style="display:none;border:1px solid #dbe2ea;border-radius:8px;padding:8px;margin:0 0 10px 0">
-                  <video id="swal-camera-video" style="width:100%;max-height:220px;background:#111;border-radius:6px" autoplay playsinline muted></video>
-                  <canvas id="swal-camera-canvas" style="display:none"></canvas>
-                  <img id="swal-camera-preview" alt="Aperçu capture" style="display:none;width:100%;max-height:220px;object-fit:contain;border-radius:6px;margin-top:8px" />
-                  <div style="margin-top:8px">
-                    <button id="swal-camera-shot" type="button" class="swal2-confirm swal2-styled" style="display:inline-block;margin-right:8px">Capturer</button>
-                  </div>
-                </div>
-                <small class="text-muted d-block mb-2">Sur téléphone: ouverture caméra directe. Sur ordinateur: cliquer sur "Ouvrir caméra".</small>
-                <label class="form-label">Note (optionnel)</label>
-                <input id="swal-sub-note" class="swal2-input" style="margin:0;width:100%" placeholder="Infos utiles" />
-              </div>
-            </div>
-          `,
-          showCancelButton: true,
-          confirmButtonText: 'Soumettre',
-          cancelButtonText: 'Annuler',
-          didOpen: () => {
-            const planEl = document.getElementById('swal-sub-plan') as HTMLSelectElement | null;
-            const amountEl = document.getElementById('swal-sub-amount') as HTMLSpanElement | null;
-            const refreshAmount = () => {
-              if (amountEl) amountEl.textContent = amountFor(planEl?.value || defaultPlanCode);
-            };
-            planEl?.addEventListener('change', refreshAmount);
-            refreshAmount();
-
-            const openBtn = document.getElementById('swal-open-camera') as HTMLButtonElement | null;
-            const shotBtn = document.getElementById('swal-camera-shot') as HTMLButtonElement | null;
-            const wrap = document.getElementById('swal-camera-wrap') as HTMLDivElement | null;
-            const video = document.getElementById('swal-camera-video') as HTMLVideoElement | null;
-            const canvas = document.getElementById('swal-camera-canvas') as HTMLCanvasElement | null;
-            const preview = document.getElementById('swal-camera-preview') as HTMLImageElement | null;
-
-            openBtn?.addEventListener('click', async () => {
-              try {
-                if (!navigator.mediaDevices?.getUserMedia) {
-                  Swal.showValidationMessage('Caméra non supportée sur ce navigateur. Utilisez la sélection de fichier.');
-                  return;
-                }
-                stopCamera();
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                if (wrap) wrap.style.display = 'block';
-                if (video) {
-                  video.srcObject = stream;
-                  await video.play().catch(() => null);
-                }
-              } catch {
-                Swal.showValidationMessage('Impossible d’ouvrir la caméra. Vérifiez les permissions puis réessayez.');
-              }
-            });
-
-            shotBtn?.addEventListener('click', () => {
-              if (!video || !canvas) return;
-              const width = video.videoWidth || 1280;
-              const height = video.videoHeight || 720;
-              canvas.width = width;
-              canvas.height = height;
-              const ctx = canvas.getContext('2d');
-              if (!ctx) return;
-              ctx.drawImage(video, 0, 0, width, height);
-              canvas.toBlob((blob) => {
-                if (!blob) return;
-                capturedFile = new File([blob], `recu-${Date.now()}.jpg`, { type: 'image/jpeg' });
-                if (preview) {
-                  preview.src = URL.createObjectURL(capturedFile);
-                  preview.style.display = 'block';
-                }
-                stopCamera();
-              }, 'image/jpeg', 0.92);
-            });
-          },
-          willClose: () => {
-            stopCamera();
-          },
-          preConfirm: () => {
-            const selectedPlanCode = (document.getElementById('swal-sub-plan') as HTMLSelectElement | null)?.value;
-            const mode = (document.getElementById('swal-sub-mode') as HTMLSelectElement | null)?.value as 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH' | undefined;
-            const ref = (document.getElementById('swal-sub-ref') as HTMLInputElement | null)?.value;
-            const note = (document.getElementById('swal-sub-note') as HTMLInputElement | null)?.value;
-            const fileFromInput = (document.getElementById('swal-sub-proof') as HTMLInputElement | null)?.files?.[0];
-            const file = capturedFile || fileFromInput;
-            if (!selectedPlanCode) {
-              Swal.showValidationMessage('Veuillez choisir la formule');
-              return null;
-            }
-            if (!mode) {
-              Swal.showValidationMessage('Veuillez choisir le canal de paiement');
-              return null;
-            }
-            if (!file) {
-              Swal.showValidationMessage('Veuillez joindre la photo du reçu/message');
-              return null;
-            }
-            return { selectedPlanCode, mode, ref: ref || '', note: note || '', file };
-          },
-        });
-
-        if (!ask.isConfirmed || !ask.value) return;
-
-        const res = await submitManualSubscriptionPayment(ask.value.selectedPlanCode, ask.value.mode, ask.value.file, ask.value.ref, ask.value.note);
-        await Swal.fire({
-          icon: 'success',
-          title: 'Demande envoyée',
-          text: `Référence: ${res?.reference || 'N/A'} (en attente de validation SuperAdmin)`
-        });
-      } catch (e: any) {
-        await Swal.fire({ icon: 'error', title: 'Erreur', text: e?.message || 'Impossible de créer la demande de paiement.' });
-      }
+      await ouvrirFenetreReabonnement({ planActuel: (sub.planCode || 'MENSUEL').toUpperCase(), titre: 'Se réabonner (manuel)' });
     };
 
     if (sub.blocked) {
@@ -621,6 +462,8 @@ const RoleBasedDashboard: React.FC = () => {
           <div><strong>Boutique:</strong> ${first?.boutique_nom || '—'}</div>
           <div><strong>Canal:</strong> ${first?.mode_paiement || first?.provider || '—'}</div>
           <div><strong>Référence transfert:</strong> ${first?.transaction_ref || '—'}</div>
+          <div><strong>Formule demandée:</strong> ${first?.plan_code || '—'} (${first?.montant ?? '—'} ${first?.devise || ''})</div>
+          ${first?.montant_lu != null ? `<div><strong>Montant lu sur le reçu:</strong> ${Number(first.montant_lu)} FCFA${Number(first.montant_lu) !== Number(first?.montant) ? ' ⚠ différent de la formule demandée' : ''}</div>` : ''}
           ${img ? `<div class="mt-2"><img src="${img}" alt="preuve" style="max-width:100%;max-height:260px;border:1px solid #ddd;border-radius:6px" /></div>` : '<div class="mt-2 text-muted">Aucune preuve image</div>'}
           <small class="d-block mt-2">Vérifiez votre numéro, puis validez ou rejetez.</small>
         </div>
@@ -633,7 +476,7 @@ const RoleBasedDashboard: React.FC = () => {
     });
 
     if (r.isConfirmed) {
-      await onApprovePayment(first.id);
+      await onApprovePayment(first);
     } else if (r.isDenied) {
       await onRejectPayment(first.id);
     }
@@ -678,10 +521,128 @@ const RoleBasedDashboard: React.FC = () => {
     }
   };
 
-  const onApprovePayment = async (paymentId: number) => {
+  // Le superadmin choisit la formule réellement payée : un client qui envoie 5000 mais demande
+  // 3 mois est validé en mensuel, sans devoir rejeter sa demande.
+  const onApprovePayment = async (payment: any) => {
+    const paymentId = Number(payment?.id);
+    const echapper = (t: any) => String(t ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const plans = (await fetchSubscriptionPlans()).filter((p) => p.actif !== false);
+    const demande = String(payment?.plan_code || '').toUpperCase();
+    const planDemande = plans.find((p) => String(p.code).toUpperCase() === demande);
+    const libelle = (p: SubscriptionPlanDTO) => `${p.libelle || p.code} — ${p.prix} ${p.devise || 'XOF'}`;
+    const options = plans.map((p) =>
+      `<option value="${echapper(p.code)}" ${String(p.code).toUpperCase() === demande ? 'selected' : ''}>${echapper(libelle(p))}</option>`
+    ).join('');
+
+    const image = buildUploadUrl(payment?.preuve_url);
+    const [numeros, anciens] = await Promise.all([fetchNumerosPaiement(), fetchAnciensNumerosPaiement()]);
+    const nosNumeros = [numeros.ORANGE_MONEY, numeros.WAVE, numeros.MOBICASH];
+    const huitChiffres = (n: string) => String(n || '').replace(/\D/g, '').slice(-8);
+    // Le numéro a pu changer entre le paiement du client et cette validation : les anciens comptent aussi.
+    const statutNumero = (numero: string): { actuel: boolean; ancien?: AncienNumeroPaiement } => ({
+      actuel: nosNumeros.some((n) => huitChiffres(n) === huitChiffres(numero)),
+      ancien: anciens.find((a) => huitChiffres(a.numero) === huitChiffres(numero)),
+    });
+    const formaterFcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+
+    const choix = await Swal.fire({
+      title: 'Valider le paiement',
+      html: `
+        <div class="text-start">
+          <div><strong>Boutique :</strong> ${echapper(payment?.boutique_nom || '—')}</div>
+          <div><strong>Formule demandée :</strong> ${echapper(planDemande ? libelle(planDemande) : (payment?.plan_code || '—'))}</div>
+          ${image ? `<div class="mt-2"><a href="${echapper(image)}" target="_blank" rel="noopener"><img src="${echapper(image)}" alt="Reçu" style="max-width:100%;max-height:220px;border:1px solid #ddd;border-radius:6px" /></a></div>` : ''}
+          <div id="swal-lecture-recu" class="alert alert-secondary p-2 mt-2 mb-0">—</div>
+          <label class="form-label mt-3" for="swal-formule">Formule à accorder (selon le montant reçu)</label>
+          <select id="swal-formule" class="form-select">${options}</select>
+          <div id="swal-formule-avertissement" class="alert alert-warning p-2 mt-2 mb-0" style="display:none"></div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Valider',
+      cancelButtonText: 'Annuler',
+      didOpen: () => {
+        const select = document.getElementById('swal-formule') as HTMLSelectElement | null;
+        const avertissement = document.getElementById('swal-formule-avertissement') as HTMLDivElement | null;
+        const zoneLecture = document.getElementById('swal-lecture-recu') as HTMLDivElement | null;
+        let choixManuel = false;
+        select?.addEventListener('change', () => { choixManuel = true; });
+
+        // Ce que dit le reçu : montant lu, numéro qui a reçu l'argent, et formule correspondante.
+        const afficherLecture = (montant?: number, numero?: string) => {
+          if (!zoneLecture) return;
+          const lignes: string[] = [];
+          let alerte = false;
+          if (montant) {
+            const correspondante = plans.find((p) => Number(p.prix) === montant);
+            lignes.push(`<strong>Montant lu sur le reçu :</strong> ${formaterFcfa(montant)}`);
+            if (planDemande && Number(planDemande.prix) !== montant) {
+              alerte = true;
+              lignes.push(`⚠ La formule demandée coûte ${formaterFcfa(Number(planDemande.prix))}.`);
+            }
+            if (correspondante) {
+              lignes.push(`Formule de ce prix : <strong>${echapper(correspondante.libelle || correspondante.code)}</strong>${choixManuel ? '' : ' (choisie ci-dessous)'}.`);
+              if (!choixManuel && select) { select.value = correspondante.code; select.dispatchEvent(new Event('change')); choixManuel = false; }
+            } else {
+              alerte = true;
+              lignes.push('Aucune formule n’a exactement ce prix.');
+            }
+          } else {
+            alerte = true;
+            lignes.push('Montant non lu sur le reçu : vérifiez la photo.');
+          }
+          if (payment?.montant_conteste) {
+            alerte = true;
+            lignes.push('Le client dit que le montant lu est faux.');
+          }
+          if (numero) {
+            const etat = statutNumero(numero);
+            if (etat.actuel) lignes.push(`Envoyé au ${echapper(numero)} (votre numéro) ✓`);
+            else if (etat.ancien) {
+              const quand = etat.ancien.remplaceLe ? new Date(etat.ancien.remplaceLe).toLocaleDateString('fr-FR') : '';
+              lignes.push(`Envoyé au ${echapper(numero)} : votre ancien numéro${quand ? ` (remplacé le ${quand})` : ''}. Vérifiez la date du paiement.`);
+            } else { alerte = true; lignes.push(`⚠ Envoyé au ${echapper(numero)} : ce n’est ni votre numéro actuel ni un ancien.`); }
+          }
+          zoneLecture.className = `alert ${alerte ? 'alert-warning' : 'alert-success'} p-2 mt-2 mb-0`;
+          zoneLecture.innerHTML = lignes.join('<br />');
+        };
+
+        const montantEnBase = payment?.montant_lu != null ? Number(payment.montant_lu) : undefined;
+        if (montantEnBase || payment?.numero_lu) {
+          const numero = payment?.numero_lu ? String(payment.numero_lu) : undefined;
+          afficherLecture(montantEnBase, numero);
+        } else if (image) {
+          // Demande venue de l'appli mobile (ou ancienne) : le reçu est lu ici.
+          if (zoneLecture) zoneLecture.textContent = 'Lecture du reçu en cours…';
+          lireRecuPaiement(image, [...nosNumeros, ...anciens.map((a) => a.numero)]).then((r) => {
+            if (document.getElementById('swal-lecture-recu')) afficherLecture(r.montant, r.numeroDestinataire);
+          });
+        } else if (zoneLecture) {
+          zoneLecture.className = 'alert alert-warning p-2 mt-2 mb-0';
+          zoneLecture.textContent = 'Aucune photo de reçu.';
+        }
+
+        const maj = () => {
+          const choisi = plans.find((p) => p.code === select?.value);
+          const change = !!choisi && String(choisi.code).toUpperCase() !== demande;
+          if (avertissement) {
+            avertissement.style.display = change ? 'block' : 'none';
+            avertissement.textContent = change && choisi
+              ? `La boutique recevra « ${choisi.libelle || choisi.code} » au lieu de la formule demandée. Elle en sera prévenue.`
+              : '';
+          }
+        };
+        select?.addEventListener('change', maj);
+        maj();
+      },
+      preConfirm: () => (document.getElementById('swal-formule') as HTMLSelectElement | null)?.value || '',
+    });
+    if (!choix.isConfirmed) return;
+
+    const planChoisi = String(choix.value || '');
     setSubscriptionsError(null);
     try {
-      await approveAdminSubscriptionPayment(paymentId);
+      await approveAdminSubscriptionPayment(paymentId, planChoisi && planChoisi.toUpperCase() !== demande ? planChoisi : undefined);
       await Promise.all([loadSubscriptionPayments(), loadSubscriptions()]);
       await Swal.fire({ icon: 'success', title: 'Paiement validé', timer: 1200, showConfirmButton: false });
     } catch (e: any) {
@@ -1481,7 +1442,7 @@ const RoleBasedDashboard: React.FC = () => {
                               <td>{p.created_at ? new Date(p.created_at).toLocaleString('fr-FR') : '—'}</td>
                               <td>
                                 <div className="d-flex gap-2">
-                                  <button className="btn btn-sm btn-success" disabled={String(p.statut).toUpperCase() !== 'PENDING'} onClick={() => onApprovePayment(p.id)} title="Valider paiement">
+                                  <button className="btn btn-sm btn-success" disabled={String(p.statut).toUpperCase() !== 'PENDING'} onClick={() => onApprovePayment(p)} title="Valider paiement">
                                     <i className="bi bi-check2-circle"></i>
                                   </button>
                                   <button className="btn btn-sm btn-outline-danger" disabled={String(p.statut).toUpperCase() !== 'PENDING'} onClick={() => onRejectPayment(p.id)} title="Rejeter paiement">

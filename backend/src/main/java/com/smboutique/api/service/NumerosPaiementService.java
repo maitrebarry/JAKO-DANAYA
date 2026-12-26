@@ -47,6 +47,9 @@ public class NumerosPaiementService {
         if (tablePrete) return;
         jdbc.execute("CREATE TABLE IF NOT EXISTS parametre_application (" +
                 "cle VARCHAR(100) PRIMARY KEY, valeur VARCHAR(255), modifie_le TIMESTAMP)");
+        // Les numéros remplacés restent connus : un client a pu payer sur l'ancien juste avant le changement.
+        jdbc.execute("CREATE TABLE IF NOT EXISTS numero_paiement_historique (" +
+                "canal VARCHAR(20), numero VARCHAR(20), remplace_le TIMESTAMP)");
         tablePrete = true;
     }
 
@@ -82,8 +85,14 @@ public class NumerosPaiementService {
             propres.put(canal, numero);
         }
         preparerTable();
+        Map<String, String> avant = lire();
         Timestamp maintenant = Timestamp.valueOf(LocalDateTime.now());
         propres.forEach((canal, numero) -> {
+            String ancien = avant.get(canal);
+            if (ancien != null && !ancien.isBlank() && !ancien.equals(numero)) {
+                jdbc.update("INSERT INTO numero_paiement_historique (canal, numero, remplace_le) VALUES (?, ?, ?)",
+                        canal, ancien, maintenant);
+            }
             int n = jdbc.update("UPDATE parametre_application SET valeur = ?, modifie_le = ? WHERE cle = ?",
                     numero, maintenant, PREFIXE + canal);
             if (n == 0) {
@@ -92,6 +101,30 @@ public class NumerosPaiementService {
             }
         });
         return lire();
+    }
+
+    /** Anciens numéros (les plus récents d'abord), sans ceux qui sont de nouveau en service. */
+    public List<Map<String, Object>> anciens() {
+        try {
+            preparerTable();
+            Map<String, String> actuels = lire();
+            List<Map<String, Object>> lignes = jdbc.queryForList(
+                    "SELECT canal, numero, MAX(remplace_le) AS remplace_le FROM numero_paiement_historique " +
+                            "GROUP BY canal, numero ORDER BY MAX(remplace_le) DESC");
+            return lignes.stream()
+                    .filter(l -> !actuels.containsValue(String.valueOf(l.get("numero"))))
+                    .limit(30)
+                    .map(l -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("canal", l.get("canal"));
+                        m.put("numero", l.get("numero"));
+                        m.put("remplaceLe", l.get("remplace_le"));
+                        return m;
+                    })
+                    .toList();
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     private static String nettoyer(String brut) {
