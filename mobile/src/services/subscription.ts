@@ -110,6 +110,8 @@ export async function submitManualSubscriptionPayment(
     receipt: ReceiptFile;
     transactionRef?: string;
     ownerNote?: string;
+    /** Ce que la lecture automatique a trouvé sur le reçu (facultatif). */
+    lecture?: { montantLu?: number; numeroLu?: string; idRecu?: string; montantConteste?: boolean };
   }
 ): Promise<any> {
   const fd = new FormData();
@@ -117,6 +119,10 @@ export async function submitManualSubscriptionPayment(
   fd.append('modePaiement', payload.modePaiement);
   if (payload.transactionRef) fd.append('transactionRef', payload.transactionRef);
   if (payload.ownerNote) fd.append('ownerNote', payload.ownerNote);
+  if (payload.lecture?.montantLu) fd.append('montantLu', String(payload.lecture.montantLu));
+  if (payload.lecture?.numeroLu) fd.append('numeroLu', payload.lecture.numeroLu);
+  if (payload.lecture?.idRecu) fd.append('idRecu', payload.lecture.idRecu);
+  if (payload.lecture?.montantConteste) fd.append('montantConteste', 'true');
   fd.append('receipt', {
     uri: payload.receipt.uri,
     name: payload.receipt.name || `recu-${Date.now()}.jpg`,

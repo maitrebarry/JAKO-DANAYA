@@ -16,3 +16,6 @@ export const FRONTEND_BASE_URL = (APP_ENV === 'prod' ? FRONTEND_BASE_URL_PROD : 
 export const OAUTH_REDIRECT_URL =
 	process.env.EXPO_PUBLIC_OAUTH_REDIRECT_URL ||
 	(FRONTEND_BASE_URL + '/oauth2/redirect');
+
+// Site web qui sert les fichiers de lecture des reçus (dossier /ocr), utilisés par la page cachée du mobile.
+export const SITE_LECTURE_URL = (process.env.EXPO_PUBLIC_SITE_LECTURE_URL || 'https://jakodanaya.onrender.com').replace(/\/$/, '');

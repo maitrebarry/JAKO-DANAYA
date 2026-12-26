@@ -13,6 +13,8 @@ import {
   type SubscriptionPlanDTO,
   type SubscriptionPaymentDTO,
 } from '../services/subscription';
+import LecteurRecu from '../components/LecteurRecu';
+import { BandeauLectureRecu, useLectureRecu } from '../components/LectureRecu';
 import {
   fetchAdminSubscriptionPayments,
   approveAdminSubscriptionPayment,
@@ -46,6 +48,16 @@ export default function SubscriptionScreen() {
   const [ownerNote, setOwnerNote] = useState('');
   const [proof, setProof] = useState<{ uri: string; name?: string; type?: string } | null>(null);
   const [manualNumbers, setManualNumbers] = useState<Record<string, string> | null>(null);
+  const numerosActuels = manualNumbers || NUMEROS_PAIEMENT_PAR_DEFAUT;
+  const lectureRecu = useLectureRecu(plans, [numerosActuels.ORANGE_MONEY, numerosActuels.WAVE, numerosActuels.MOBICASH].filter(Boolean) as string[]);
+  const choisirPreuve = (p: { uri: string; name?: string; type?: string }) => {
+    setProof(p);
+    lectureRecu.lancer(p.uri).then((r) => {
+      if (!r) return;
+      if (r.lecture.canal) setModePaiement(r.lecture.canal);
+      if (r.formule) setPlanCode(r.formule.code);
+    });
+  };
   const scrollRef = useRef<ScrollView>(null);
   const [submitY, setSubmitY] = useState(0);
 
@@ -153,7 +165,7 @@ export default function SubscriptionScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const a = result.assets[0];
-    setProof({ uri: a.uri, name: `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
+    choisirPreuve({ uri: a.uri, name: `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
   };
 
   const openGallery = async () => {
@@ -169,7 +181,7 @@ export default function SubscriptionScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const a = result.assets[0];
-    setProof({ uri: a.uri, name: a.fileName || `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
+    choisirPreuve({ uri: a.uri, name: a.fileName || `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
   };
 
   const submit = async () => {
@@ -182,6 +194,10 @@ export default function SubscriptionScreen() {
       Alert.alert('Validation', 'Veuillez ajouter la preuve de paiement');
       return;
     }
+    if (lectureRecu.enCours) {
+      Alert.alert('Patientez', 'Lecture du reçu en cours, réessayez dans quelques secondes.');
+      return;
+    }
 
     setBusy(true);
     try {
@@ -191,12 +207,14 @@ export default function SubscriptionScreen() {
         receipt: proof,
         transactionRef: transactionRef.trim() || undefined,
         ownerNote: ownerNote.trim() || undefined,
+        lecture: lectureRecu.infosEnvoi,
       });
       setManualNumbers(res?.manualPaymentNumbers || null);
       Alert.alert('Demande envoyée', `Référence: ${res?.reference || 'N/A'}\nEn attente de validation SuperAdmin.`);
       setTransactionRef('');
       setOwnerNote('');
       setProof(null);
+      lectureRecu.reinitialiser();
       await loadData();
     } catch (e: any) {
       Alert.alert('Erreur', e?.message || 'Échec soumission');
@@ -287,7 +305,7 @@ export default function SubscriptionScreen() {
 
         <Text style={{ fontWeight: '600', marginBottom: 6 }}>Formule</Text>
         <View style={{ gap: 8, marginBottom: 10 }}>
-          {plans.map((p) => {
+          {lectureRecu.formulesProposees.map((p) => {
             const active = String(p.code).toUpperCase() === String(planCode).toUpperCase();
             return (
               <Pressable
@@ -373,6 +391,8 @@ export default function SubscriptionScreen() {
             <Image source={{ uri: proof.uri }} style={{ width: '100%', height: 220, borderRadius: 8 }} resizeMode="cover" />
           </View>
         ) : null}
+        <BandeauLectureRecu etat={lectureRecu} />
+        <LecteurRecu ref={lectureRecu.lecteur} />
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable onPress={submit} disabled={busy} style={{ backgroundColor: '#16a34a', borderRadius: 8, padding: 12, flex: 1, alignItems: 'center' }}>

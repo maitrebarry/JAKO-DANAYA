@@ -69,12 +69,15 @@ export function analyserTexteRecu(texteBrut: string, numerosService: string[] = 
 
   // Identifiant de transaction : « ID: CI261226.1722.A01584 », « Trans ID », « Réf ».
   // Il doit contenir au moins 3 chiffres : « Référence transfert » n'est pas un identifiant.
-  const JETON = '([A-Z0-9][A-Z0-9.\\-]{5,}(?:\\s[A-Z0-9.\\-]*\\d[A-Z0-9.\\-]*)?)';
+  // La lecture confond parfois le point et la virgule : les deux font partie de l'identifiant.
+  const JETON = '([A-Z0-9][A-Z0-9.,\\-]{5,}(?:\\s[A-Z0-9.,\\-]*\\d[A-Z0-9.,\\-]*)?)';
   for (const motCle of ['trans(?:action)?\\s*id', 'id', 'r[ée]f(?:[ée]rence)?(?:\\s*transfert)?']) {
     const m = texte.match(new RegExp(`\\b${motCle}\\s*[:.,]?\\s*${JETON}`, 'i'));
     if (!m) continue;
     const normalise = normaliserIdRecu(m[1]);
-    if (normalise.length >= 6 && (normalise.match(/\d/g) || []).length >= 3) {
+    // Moins de 12 caractères : identifiant lu à moitié (par exemple seulement « CI » + la date),
+    // inutilisable pour repérer un reçu déjà envoyé sans confondre deux reçus du même jour.
+    if (normalise.length >= 12 && (normalise.match(/\d/g) || []).length >= 3) {
       resultat.idTransaction = normalise;
       break;
     }

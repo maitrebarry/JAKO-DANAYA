@@ -2,7 +2,7 @@
   "expo": {
     "name": "JÀGO DÁNAYA",
     "slug": "jago-danaya-mobile",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "icon": "./src/assets/icon.png",
     "splash": {
       "image": "./src/assets/icon.png",

@@ -32,7 +32,7 @@ public interface SubscriptionPaymentService {
             String numero = numeroLu == null ? null : numeroLu.replaceAll("\\D", "");
             if (numero != null && (numero.isEmpty() || numero.length() > 15)) numero = null;
             String id = idRecu == null ? null : idRecu.toUpperCase().replaceAll("[^A-Z0-9]", "");
-            if (id != null && (id.length() < 6 || id.length() > 64)) id = null;
+            if (id != null && (id.length() < 12 || id.length() > 64)) id = null; // identifiant lu à moitié : ignoré
             return new LectureRecu(montant, numero, id, "true".equalsIgnoreCase(montantConteste));
         }
     }

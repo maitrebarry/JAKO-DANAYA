@@ -51,6 +51,12 @@ describe('analyserTexteRecu', () => {
     expect(r.numeroConnu).toBe(false);
   });
 
+  it("l'identifiant lu avec une virgule reste entier ; lu à moitié, il est ignoré", () => {
+    expect(analyserTexteRecu('Vous avez envoyé 5000 FCFA. ID\nCI261226,1727 A01584\nOFM MALI', NUMEROS).idTransaction)
+      .toBe(normaliserIdRecu('CI261226.1727.A01584'));
+    expect(analyserTexteRecu('Vous avez envoyé 5000 FCFA. ID CI261226', NUMEROS).idTransaction).toBeUndefined();
+  });
+
   it('photo illisible : rien de deviné', () => {
     const r = analyserTexteRecu('mr ES ~~ ', NUMEROS);
     expect(r.montant).toBeUndefined();

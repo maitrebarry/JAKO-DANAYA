@@ -13,6 +13,8 @@ import {
   type NumerosPaiement,
   type SubscriptionPlanDTO,
 } from '../services/subscription';
+import LecteurRecu from '../components/LecteurRecu';
+import { BandeauLectureRecu, useLectureRecu } from '../components/LectureRecu';
 
 
 type ModePaiement = 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH';
@@ -29,6 +31,15 @@ export default function SubscriptionRenewScreen() {
   const [transactionRef, setTransactionRef] = useState('');
   const [ownerNote, setOwnerNote] = useState('');
   const [proof, setProof] = useState<{ uri: string; name?: string; type?: string } | null>(null);
+  const lectureRecu = useLectureRecu(plans, [numeros.ORANGE_MONEY, numeros.WAVE, numeros.MOBICASH]);
+  const choisirPreuve = (p: { uri: string; name?: string; type?: string }) => {
+    setProof(p);
+    lectureRecu.lancer(p.uri).then((r) => {
+      if (!r) return;
+      if (r.lecture.canal) setModePaiement(r.lecture.canal);
+      if (r.formule) setPlanCode(r.formule.code);
+    });
+  };
   const [submitting, setSubmitting] = useState(false);
 
   const selectedPlan = useMemo(
@@ -78,7 +89,7 @@ export default function SubscriptionRenewScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const a = result.assets[0];
-    setProof({ uri: a.uri, name: `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
+    choisirPreuve({ uri: a.uri, name: `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
   };
 
   const openGallery = async () => {
@@ -94,7 +105,7 @@ export default function SubscriptionRenewScreen() {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const a = result.assets[0];
-    setProof({ uri: a.uri, name: a.fileName || `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
+    choisirPreuve({ uri: a.uri, name: a.fileName || `recu-${Date.now()}.jpg`, type: a.mimeType || 'image/jpeg' });
   };
 
   const submit = async () => {
@@ -107,6 +118,10 @@ export default function SubscriptionRenewScreen() {
       Alert.alert('Validation', 'Veuillez ajouter la preuve de paiement');
       return;
     }
+    if (lectureRecu.enCours) {
+      Alert.alert('Patientez', 'Lecture du reçu en cours, réessayez dans quelques secondes.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -116,6 +131,7 @@ export default function SubscriptionRenewScreen() {
         receipt: proof,
         transactionRef: transactionRef.trim() || undefined,
         ownerNote: ownerNote.trim() || undefined,
+        lecture: lectureRecu.infosEnvoi,
       });
 
       Alert.alert(
@@ -164,7 +180,7 @@ export default function SubscriptionRenewScreen() {
 
         <Text style={{ fontWeight: '600', marginBottom: 6 }}>Formule</Text>
         <View style={{ gap: 8, marginBottom: 10 }}>
-          {plans.map((p) => {
+          {lectureRecu.formulesProposees.map((p) => {
             const active = String(p.code).toUpperCase() === String(planCode).toUpperCase();
             return (
               <Pressable
@@ -250,6 +266,8 @@ export default function SubscriptionRenewScreen() {
             <Image source={{ uri: proof.uri }} style={{ width: '100%', height: 220, borderRadius: 8 }} resizeMode="cover" />
           </View>
         ) : null}
+        <BandeauLectureRecu etat={lectureRecu} />
+        <LecteurRecu ref={lectureRecu.lecteur} />
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable onPress={submit} disabled={submitting} style={{ backgroundColor: '#16a34a', borderRadius: 8, padding: 12, flex: 1, alignItems: 'center' }}>
