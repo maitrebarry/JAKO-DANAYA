@@ -50,6 +50,8 @@ const Configuration = () => {
         return <ModeleFacture />;
       case 'abonnement-tarifs':
         return <ConfigurationAbonnementTarifs />;
+      case 'numeros-paiement':
+        return <ConfigurationNumerosPaiement />;
       default:
         return <ListeUtilisateurs />;
     }
@@ -143,6 +145,16 @@ const Configuration = () => {
                   onClick={(e) => { e.preventDefault(); setSelectedSub('abonnement-tarifs'); }}
                 >
                   Tarifs abonnement
+                </a>
+              )}
+              {isSuperAdmin && (
+                <a
+                  href="#"
+                  className={`list-group-item list-group-item-action ${selectedSub === 'numeros-paiement' ? 'active' : ''}`}
+                  style={{ cursor: 'pointer' }}
+                  onClick={(e) => { e.preventDefault(); setSelectedSub('numeros-paiement'); }}
+                >
+                  Numéros de paiement
                 </a>
               )}
             </div>
@@ -3231,6 +3243,110 @@ const Permissions = () => {
         </>
       )}
     </>
+  );
+};
+
+const CANAUX_PAIEMENT: { cle: 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH'; libelle: string }[] = [
+  { cle: 'ORANGE_MONEY', libelle: 'Orange Money' },
+  { cle: 'WAVE', libelle: 'Wave' },
+  { cle: 'MOBICASH', libelle: 'MobiCash (Moov)' },
+];
+
+/** Le superadmin choisit les numéros sur lesquels les boutiques paient leur abonnement. */
+const ConfigurationNumerosPaiement = () => {
+  const { roles } = useUser();
+  const isSuperAdmin = roles.map(r => (r || '').replace(/^ROLE_/i, '').toUpperCase()).includes('SUPERADMIN');
+  const [numeros, setNumeros] = useState<Record<string, string>>({ ORANGE_MONEY: '', WAVE: '', MOBICASH: '' });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const charger = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${API}/admin/subscriptions/payment-numbers`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('smb_token')}` },
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      setNumeros({ ORANGE_MONEY: data?.ORANGE_MONEY || '', WAVE: data?.WAVE || '', MOBICASH: data?.MOBICASH || '' });
+    } catch (e: any) {
+      setError(e?.message || 'Impossible de charger les numéros');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { if (isSuperAdmin) charger(); }, [isSuperAdmin]);
+
+  const enregistrer = async (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      const res = await fetch(`${API}/admin/subscriptions/payment-numbers`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('smb_token')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(numeros),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out?.message || 'Enregistrement impossible');
+      setNumeros({ ORANGE_MONEY: out.ORANGE_MONEY, WAVE: out.WAVE, MOBICASH: out.MOBICASH });
+      setMessage('Numéros enregistrés. Les boutiques voient les nouveaux numéros dès leur prochain paiement.');
+    } catch (e: any) {
+      setError(e?.message || 'Enregistrement impossible');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!isSuperAdmin) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <div className="alert alert-warning mb-0">Accès réservé au superadmin.</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <div className="card-header bg-primary text-white">
+        <h6 className="mb-0">Numéros de paiement des abonnements</h6>
+      </div>
+      <div className="card-body">
+        <p className="text-muted">Numéros Mobile Money sur lesquels les boutiques envoient le paiement de leur abonnement.</p>
+        {error && <div className="alert alert-danger">{error}</div>}
+        {message && <div className="alert alert-success">{message}</div>}
+        {loading ? (
+          <div className="text-muted">Chargement…</div>
+        ) : (
+          <form onSubmit={enregistrer} style={{ maxWidth: 420 }}>
+            {CANAUX_PAIEMENT.map(({ cle, libelle }) => (
+              <div className="mb-3" key={cle}>
+                <label className="form-label" htmlFor={`numero-${cle}`}>{libelle}</label>
+                <input
+                  id={`numero-${cle}`}
+                  className="form-control"
+                  inputMode="tel"
+                  required
+                  value={numeros[cle] || ''}
+                  onChange={(e) => setNumeros((n) => ({ ...n, [cle]: e.target.value }))}
+                  placeholder="Ex : 74745669"
+                />
+              </div>
+            ))}
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Enregistrement…' : 'Enregistrer'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
   );
 };
 

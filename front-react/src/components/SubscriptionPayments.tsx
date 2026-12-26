@@ -4,17 +4,15 @@ import {
   fetchSubscriptionPlansForOwner,
   fetchMySubscriptionPayments,
   submitManualSubscriptionPayment,
+  fetchNumerosPaiement,
+  NUMEROS_PAIEMENT_PAR_DEFAUT,
   type SubscriptionPlanLiteDTO,
   type SubscriptionPaymentDTO,
 } from '../api/subscription';
 import { fetchCurrentSubscriptionStatus } from '../api/admin';
 
 const SubscriptionPayments: React.FC = () => {
-  const defaultManualNumbers = {
-    ORANGE_MONEY: '74745669',
-    WAVE: '74745669',
-    MOBICASH: '67205736',
-  } as const;
+  const defaultManualNumbers = NUMEROS_PAIEMENT_PAR_DEFAUT;
 
   const paymentStatusLabel = (s?: string | null) => {
     switch ((s || '').toUpperCase()) {
@@ -56,11 +54,13 @@ const SubscriptionPayments: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const [p, list, cur] = await Promise.all([
+      const [p, list, cur, nums] = await Promise.all([
         fetchSubscriptionPlansForOwner(),
         fetchMySubscriptionPayments(),
         fetchCurrentSubscriptionStatus(),
+        fetchNumerosPaiement(),
       ]);
+      setManualNumbers(nums);
       // La licence achetée (ACHAT) est attribuée par le SuperAdmin uniquement : pas d'auto-achat.
       const selectablePlans = p.filter((x) => x.code !== 'ACHAT');
       setPlans(selectablePlans);

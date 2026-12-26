@@ -35,7 +35,7 @@ import {
   type BoutiqueSubscriptionDTO,
   type SubscriptionPaymentAdminDTO,
 } from '../api/admin';
-import { submitManualSubscriptionPayment, fetchSubscriptionPlansForOwner } from '../api/subscription';
+import { submitManualSubscriptionPayment, fetchSubscriptionPlansForOwner, fetchNumerosPaiement } from '../api/subscription';
 
 ChartJS.register(
   CategoryScale,
@@ -319,11 +319,7 @@ const RoleBasedDashboard: React.FC = () => {
           const label = String(p?.libelle || code || 'Plan');
           return `<option value="${code}" ${String(code).toUpperCase() === String(defaultPlanCode).toUpperCase() ? 'selected' : ''}>${label} (${code})</option>`;
         }).join('');
-        const nums = {
-          ORANGE_MONEY: '74745669',
-          WAVE: '74745669',
-          MOBICASH: '67205736',
-        };
+        const nums = await fetchNumerosPaiement();
         let capturedFile: File | null = null;
         let stream: MediaStream | null = null;
 

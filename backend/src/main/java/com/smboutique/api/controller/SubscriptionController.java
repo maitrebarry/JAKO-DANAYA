@@ -2,6 +2,7 @@ package com.smboutique.api.controller;
 
 import com.smboutique.api.model.Utilisateur;
 import com.smboutique.api.repository.UtilisateurRepository;
+import com.smboutique.api.service.NumerosPaiementService;
 import com.smboutique.api.service.SubscriptionPaymentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,13 +43,16 @@ public class SubscriptionController {
     private final JdbcTemplate jdbcTemplate;
     private final UtilisateurRepository utilisateurRepository;
     private final SubscriptionPaymentService subscriptionPaymentService;
+    private final NumerosPaiementService numerosPaiementService;
 
     @Value("${app.upload.dir:./uploads/}")
     private String uploadDir;
 
     public SubscriptionController(JdbcTemplate jdbcTemplate,
                                   UtilisateurRepository utilisateurRepository,
-                                  SubscriptionPaymentService subscriptionPaymentService) {
+                                  SubscriptionPaymentService subscriptionPaymentService,
+                                  NumerosPaiementService numerosPaiementService) {
+        this.numerosPaiementService = numerosPaiementService;
         this.jdbcTemplate = jdbcTemplate;
         this.utilisateurRepository = utilisateurRepository;
         this.subscriptionPaymentService = subscriptionPaymentService;
@@ -169,6 +173,13 @@ public class SubscriptionController {
                     "message", "Module abonnement non initialisé"
             ));
         }
+    }
+
+    /** Numéros Mobile Money à afficher dans les fenêtres de réabonnement. */
+    @GetMapping("/payment-numbers")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> paymentNumbers() {
+        return ResponseEntity.ok(numerosPaiementService.lire());
     }
 
     @GetMapping("/plans")

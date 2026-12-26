@@ -8,6 +8,8 @@ import {
   fetchSubscriptionPlans,
   fetchMySubscriptionPayments,
   submitManualSubscriptionPayment,
+  fetchNumerosPaiement,
+  NUMEROS_PAIEMENT_PAR_DEFAUT,
   type SubscriptionPlanDTO,
   type SubscriptionPaymentDTO,
 } from '../services/subscription';
@@ -21,11 +23,6 @@ import { isSuperAdmin } from '../utils/permissions';
 import { resolveMediaUrl } from '../utils/urls';
 import { useResponsiveLayout } from '../utils/responsive';
 
-const MOBILE_NUMBERS = {
-  ORANGE_MONEY: '74745669',
-  WAVE: '74745669',
-  MOBICASH: '67205736',
-};
 
 type ModePaiement = 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH';
 
@@ -97,6 +94,7 @@ export default function SubscriptionScreen() {
         fetchSubscriptionPlans(token).catch(() => []),
         fetchMySubscriptionPayments(token).catch(() => []),
       ]);
+      fetchNumerosPaiement(token).then(setManualNumbers).catch(() => undefined);
       setCurrent(sub || null);
       // La licence achetée (ACHAT) est attribuée par le SuperAdmin uniquement : pas d'auto-achat.
       const list = (Array.isArray(planRows) ? planRows : []).filter(
@@ -216,7 +214,7 @@ export default function SubscriptionScreen() {
     );
   }
 
-  const numbers = manualNumbers || MOBILE_NUMBERS;
+  const numbers = manualNumbers || NUMEROS_PAIEMENT_PAR_DEFAUT;
 
   return (
     <ScrollView

@@ -37,6 +37,30 @@ export async function fetchSubscriptionPlansForOwner(): Promise<SubscriptionPlan
   return Array.isArray(data) ? data : [];
 }
 
+export type NumerosPaiement = { ORANGE_MONEY: string; WAVE: string; MOBICASH: string };
+
+export const NUMEROS_PAIEMENT_PAR_DEFAUT: NumerosPaiement = {
+  ORANGE_MONEY: '74745669',
+  WAVE: '74745669',
+  MOBICASH: '67205736',
+};
+
+/** Numéros Mobile Money réglés par le superadmin ; les anciens numéros si le serveur ne répond pas. */
+export async function fetchNumerosPaiement(): Promise<NumerosPaiement> {
+  try {
+    const res = await fetch(`${API_BASE}/subscription/payment-numbers`, { headers: AUTH_HEADER() });
+    if (!res.ok) return NUMEROS_PAIEMENT_PAR_DEFAUT;
+    const data = await res.json();
+    return {
+      ORANGE_MONEY: data?.ORANGE_MONEY || NUMEROS_PAIEMENT_PAR_DEFAUT.ORANGE_MONEY,
+      WAVE: data?.WAVE || NUMEROS_PAIEMENT_PAR_DEFAUT.WAVE,
+      MOBICASH: data?.MOBICASH || NUMEROS_PAIEMENT_PAR_DEFAUT.MOBICASH,
+    };
+  } catch {
+    return NUMEROS_PAIEMENT_PAR_DEFAUT;
+  }
+}
+
 export async function fetchMySubscriptionPayments(): Promise<SubscriptionPaymentDTO[]> {
   const res = await fetch(`${API_BASE}/subscription/payments`, { headers: AUTH_HEADER() });
   if (!res.ok) throw new Error(await res.text());

@@ -3,6 +3,7 @@ package com.smboutique.api.service.impl;
 import com.smboutique.api.model.Utilisateur;
 import com.smboutique.api.repository.UtilisateurRepository;
 import com.smboutique.api.service.NotificationService;
+import com.smboutique.api.service.NumerosPaiementService;
 import com.smboutique.api.service.SubscriptionPaymentService;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,13 +23,16 @@ public class SubscriptionPaymentServiceImpl implements SubscriptionPaymentServic
     private final JdbcTemplate jdbcTemplate;
     private final NotificationService notificationService;
     private final UtilisateurRepository utilisateurRepository;
+    private final NumerosPaiementService numerosPaiementService;
 
     public SubscriptionPaymentServiceImpl(JdbcTemplate jdbcTemplate,
                                           NotificationService notificationService,
-                                          UtilisateurRepository utilisateurRepository) {
+                                          UtilisateurRepository utilisateurRepository,
+                                          NumerosPaiementService numerosPaiementService) {
         this.jdbcTemplate = jdbcTemplate;
         this.notificationService = notificationService;
         this.utilisateurRepository = utilisateurRepository;
+        this.numerosPaiementService = numerosPaiementService;
     }
 
     @Override
@@ -44,16 +48,9 @@ public class SubscriptionPaymentServiceImpl implements SubscriptionPaymentServic
         );
     }
 
-        private Map<String, String> manualPaymentNumbers() {
-                Map<String, String> nums = new HashMap<>();
-                nums.put("ORANGE_MONEY", "74745669");
-                nums.put("WAVE", "74745669");
-                nums.put("MOBICASH", "67205736");
-                // backward compatibility keys
-                nums.put("ORANGE", "74745669");
-                nums.put("MTN", "67205736");
-                return nums;
-        }
+    private Map<String, String> manualPaymentNumbers() {
+        return numerosPaiementService.lire();
+    }
 
     @Override
     public List<Map<String, Object>> listPaymentsForAdmin(String status) {

@@ -8,14 +8,12 @@ import {
   fetchCurrentSubscriptionStatus,
   fetchSubscriptionPlans,
   submitManualSubscriptionPayment,
+  fetchNumerosPaiement,
+  NUMEROS_PAIEMENT_PAR_DEFAUT,
+  type NumerosPaiement,
   type SubscriptionPlanDTO,
 } from '../services/subscription';
 
-const MOBILE_NUMBERS = {
-  ORANGE_MONEY: '74745669',
-  WAVE: '74745669',
-  MOBICASH: '67205736',
-};
 
 type ModePaiement = 'ORANGE_MONEY' | 'WAVE' | 'MOBICASH';
 
@@ -25,6 +23,7 @@ export default function SubscriptionRenewScreen() {
   const [loading, setLoading] = useState(true);
   const [subMessage, setSubMessage] = useState<string>('Votre abonnement a expiré. Veuillez vous réabonner pour accéder à l\'application.');
   const [plans, setPlans] = useState<SubscriptionPlanDTO[]>([]);
+  const [numeros, setNumeros] = useState<NumerosPaiement>(NUMEROS_PAIEMENT_PAR_DEFAUT);
   const [planCode, setPlanCode] = useState<string>('MENSUEL');
   const [modePaiement, setModePaiement] = useState<ModePaiement>('ORANGE_MONEY');
   const [transactionRef, setTransactionRef] = useState('');
@@ -41,10 +40,12 @@ export default function SubscriptionRenewScreen() {
     if (!token) return;
     setLoading(true);
     try {
-      const [sub, planRows] = await Promise.all([
+      const [sub, planRows, nums] = await Promise.all([
         fetchCurrentSubscriptionStatus(token),
         fetchSubscriptionPlans(token).catch(() => []),
+        fetchNumerosPaiement(token),
       ]);
+      setNumeros(nums);
 
       if (sub?.message) setSubMessage(sub.message);
       const list = Array.isArray(planRows) ? planRows : [];
@@ -190,9 +191,9 @@ export default function SubscriptionRenewScreen() {
         </Text>
 
         <Text style={{ fontWeight: '700' }}>Numéros Mobile Money du service</Text>
-        <Text>Orange Money: {MOBILE_NUMBERS.ORANGE_MONEY}</Text>
-        <Text>Wave: {MOBILE_NUMBERS.WAVE}</Text>
-        <Text style={{ marginBottom: 10 }}>MobiCash: {MOBILE_NUMBERS.MOBICASH}</Text>
+        <Text>Orange Money: {numeros.ORANGE_MONEY}</Text>
+        <Text>Wave: {numeros.WAVE}</Text>
+        <Text style={{ marginBottom: 10 }}>MobiCash: {numeros.MOBICASH}</Text>
 
         <Text style={{ fontWeight: '600', marginBottom: 6 }}>Canal utilisé</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>

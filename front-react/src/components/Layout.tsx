@@ -6,7 +6,7 @@ import StockNotifications from './StockNotifications';
 import { API_BASE, API } from '../config/api';
 import Swal from 'sweetalert2';
 import { fetchCurrentSubscriptionStatus } from '../api/admin';
-import { fetchSubscriptionPlansForOwner, submitManualSubscriptionPayment } from '../api/subscription';
+import { fetchSubscriptionPlansForOwner, submitManualSubscriptionPayment, fetchNumerosPaiement } from '../api/subscription';
 import { getBoutiques, type Boutique } from '../api/dashboardClient';
 
 // responsive layout styles (mobile overlay, transitions)
@@ -125,11 +125,7 @@ const Layout = ({ children }: LayoutProps) => {
         return `<option value="${code}" ${String(code).toUpperCase() === String(defaultPlanCode).toUpperCase() ? 'selected' : ''}>${label} (${code})</option>`;
       }).join('');
 
-      const nums = {
-        ORANGE_MONEY: '74745669',
-        WAVE: '74745669',
-        MOBICASH: '67205736',
-      };
+      const nums = await fetchNumerosPaiement();
 
       const ask = await Swal.fire({
         title: '',

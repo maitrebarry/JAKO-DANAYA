@@ -55,6 +55,9 @@ public class AdminController {
     @Autowired
     private SubscriptionPaymentService subscriptionPaymentService;
 
+    @Autowired
+    private com.smboutique.api.service.NumerosPaiementService numerosPaiementService;
+
     private boolean isSuperAdmin(Utilisateur user) {
         if (user == null) return false;
         // Determine superadmin by role membership only
@@ -478,6 +481,26 @@ public class AdminController {
             return ResponseEntity.ok(rows.isEmpty() ? Map.of("ok", true) : rows.get(0));
         } catch (DataAccessException ex) {
             return subscriptionTablesMissing(ex);
+        }
+    }
+
+    @GetMapping("/subscriptions/payment-numbers")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    public ResponseEntity<?> getPaymentNumbers() {
+        ResponseEntity<?> denied = requireSuperAdmin();
+        if (denied != null) return denied;
+        return ResponseEntity.ok(numerosPaiementService.lire());
+    }
+
+    @PutMapping("/subscriptions/payment-numbers")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    public ResponseEntity<?> updatePaymentNumbers(@RequestBody(required = false) Map<String, String> body) {
+        ResponseEntity<?> denied = requireSuperAdmin();
+        if (denied != null) return denied;
+        try {
+            return ResponseEntity.ok(numerosPaiementService.enregistrer(body));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("message", ex.getMessage()));
         }
     }
 

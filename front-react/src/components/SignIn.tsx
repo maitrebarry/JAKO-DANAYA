@@ -4,7 +4,7 @@ import { useUser } from '../contexts/UserContext';
 import { withApi } from '../config/api';
 import Swal from 'sweetalert2';
 import { fetchCurrentSubscriptionStatus } from '../api/admin';
-import { fetchSubscriptionPlansForOwner, submitManualSubscriptionPayment } from '../api/subscription';
+import { fetchSubscriptionPlansForOwner, submitManualSubscriptionPayment, fetchNumerosPaiement } from '../api/subscription';
 
 import logoMark from '../../assets/images/jako-danaya-mark.png';
 import slideProduits from '../../assets/images/onboarding-web/produits.jpg';
@@ -138,6 +138,7 @@ const SignIn = () => {
       };
 
       const plans = await fetchSubscriptionPlansForOwner().catch(() => [] as any[]);
+      const nums = await fetchNumerosPaiement();
       const planList = Array.isArray(plans) ? plans : [];
       const defaultPlanCode = (planList.find((p: any) => String(p?.code || '').toUpperCase() === currentPlanCode)?.code || planList[0]?.code || currentPlanCode || 'MENSUEL') as string;
       const amountFor = (code: string) => {
@@ -158,8 +159,9 @@ const SignIn = () => {
           <div class="text-start">
             <div class="alert alert-info p-2 mb-3">
               <div class="fw-semibold">Numéros de paiement</div>
-              <div>OrangeMoney et Wave: 74745669</div>
-              <div>Moov: 67205736</div>
+              <div>Orange Money: ${nums.ORANGE_MONEY}</div>
+              <div>Wave: ${nums.WAVE}</div>
+              <div>MobiCash: ${nums.MOBICASH}</div>
             </div>
             <label class="form-label mt-1">Formule d'abonnement</label>
             <select id="swal-sub-plan" class="swal2-input" style="margin:0 0 10px 0;width:100%">
