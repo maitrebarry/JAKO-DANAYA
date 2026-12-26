@@ -37,7 +37,15 @@ export type SubscriptionPaymentAdminDTO = {
   reviewed_at?: string | null;
   boutique_id?: number;
   boutique_nom?: string;
+  /** Ce que la lecture automatique a trouvé sur le reçu, si le client l'a envoyé depuis le site ou l'appli. */
+  montant_lu?: number | null;
+  numero_lu?: string | null;
+  id_recu?: string | null;
+  montant_conteste?: boolean | null;
 };
+
+export type FormuleAbonnementDTO = { id?: number; code: string; libelle?: string; duree_mois?: number; prix: number; devise?: string; actif?: boolean };
+export type AncienNumeroPaiement = { canal: string; numero: string; remplaceLe?: string | null };
 
 export type UserDTO = {
   id: number;
@@ -186,9 +194,14 @@ export async function fetchAdminSubscriptionPayments(token: string, status?: str
   return Array.isArray(json) ? (json as any) : [];
 }
 
-export async function approveAdminSubscriptionPayment(token: string, paymentId: number): Promise<any> {
+/** planCode : formule accordée par le superadmin, si elle diffère de celle demandée par le client. */
+export async function approveAdminSubscriptionPayment(token: string, paymentId: number, planCode?: string): Promise<any> {
   const url = `${API_BASE_URL.replace(/\/$/, '')}/api/admin/subscriptions/payments/${paymentId}/approve`;
-  const res = await fetch(url, { method: 'POST', headers: authHeaders(token) });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { ...authHeaders(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify(planCode ? { planCode } : {}),
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return await res.json().catch(() => ({}));
 }
@@ -202,4 +215,27 @@ export async function rejectAdminSubscriptionPayment(token: string, paymentId: n
   });
   if (!res.ok) throw new Error(await parseError(res));
   return await res.json().catch(() => ({}));
+}
+
+export async function fetchAdminSubscriptionPlans(token: string): Promise<FormuleAbonnementDTO[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/admin/subscriptions/plans`, { headers: authHeaders(token) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Numéros de paiement remplacés : un client a pu payer sur l'un d'eux juste avant le changement. */
+export async function fetchAnciensNumerosPaiement(token: string): Promise<AncienNumeroPaiement[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL.replace(/\/$/, '')}/api/admin/subscriptions/payment-numbers/history`, { headers: authHeaders(token) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }

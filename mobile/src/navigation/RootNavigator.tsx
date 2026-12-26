@@ -10,7 +10,8 @@ import TopBar from '../components/TopBar';
 import { isSuperAdmin } from '../utils/permissions';
 import SubscriptionRenewScreen from '../screens/SubscriptionRenewScreen';
 import SubscriptionScreen from '../screens/SubscriptionScreen';
-import { approveAdminSubscriptionPayment, fetchAdminSubscriptionPayments, rejectAdminSubscriptionPayment } from '../services/admin';
+import { fetchAdminSubscriptionPayments, rejectAdminSubscriptionPayment } from '../services/admin';
+import FenetreValidationPaiement, { ouvrirValidationPaiement, proposerUneFois } from '../components/FenetreValidationPaiement';
 import { ONBOARDING_SEEN_KEY } from '../screens/OnboardingScreen';
 import { getItem } from '../utils/storage';
 
@@ -96,6 +97,7 @@ export default function RootNavigator() {
         const first = Array.isArray(rows) ? rows[0] : null;
         if (!first || !first.id) return;
         if (lastPromptPaymentId === first.id) return;
+        if (!proposerUneFois(first.id)) return;
 
         setLastPromptPaymentId(first.id);
         Alert.alert(
@@ -115,14 +117,9 @@ export default function RootNavigator() {
               },
             },
             {
-              text: 'Valider',
-              onPress: async () => {
-                try {
-                  await approveAdminSubscriptionPayment(token, first.id);
-                } catch (e: any) {
-                  Alert.alert('Erreur', e?.message || 'Validation impossible');
-                }
-              },
+              text: 'Valider…',
+              // Ouvre la fenêtre de validation : le superadmin choisit la formule réellement payée.
+              onPress: () => ouvrirValidationPaiement(first),
             },
           ]
         );
@@ -152,6 +149,7 @@ export default function RootNavigator() {
   }
 
   return (
+    <>
     <Stack.Navigator
       screenOptions={{ headerShown: false }}
       initialRouteName={!token ? (showOnboarding ? 'Onboarding' : 'Login') : undefined}
@@ -331,5 +329,7 @@ export default function RootNavigator() {
         </>
       )}
     </Stack.Navigator>
+    {token ? <FenetreValidationPaiement /> : null}
+    </>
   );
 }

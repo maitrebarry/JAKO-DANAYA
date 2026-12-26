@@ -26,7 +26,8 @@ import { useTheme } from '../theme';
 import { useApp } from '../store/AppContext';
 import { useAccess } from '../utils/access';
 import { isSuperAdmin } from '../utils/permissions';
-import { approveAdminSubscriptionPayment, fetchAdminSubscriptionPayments, rejectAdminSubscriptionPayment } from '../services/admin';
+import { fetchAdminSubscriptionPayments, rejectAdminSubscriptionPayment } from '../services/admin';
+import { ouvrirValidationPaiement, proposerUneFois } from '../components/FenetreValidationPaiement';
 
 export default function MainTabs() {
   const theme = useTheme();
@@ -48,6 +49,7 @@ export default function MainTabs() {
         const first = Array.isArray(rows) ? rows[0] : null;
         if (!first || !first.id) return;
         if (lastPromptIdRef.current === first.id) return;
+        if (!proposerUneFois(first.id)) return;
 
         lastPromptIdRef.current = first.id;
         Alert.alert(
@@ -67,14 +69,9 @@ export default function MainTabs() {
               },
             },
             {
-              text: 'Valider',
-              onPress: async () => {
-                try {
-                  await approveAdminSubscriptionPayment(token, first.id);
-                } catch (e: any) {
-                  Alert.alert('Erreur', e?.message || 'Validation impossible');
-                }
-              },
+              text: 'Valider…',
+              // Ouvre la fenêtre de validation : le superadmin choisit la formule réellement payée.
+              onPress: () => ouvrirValidationPaiement(first),
             },
           ]
         );

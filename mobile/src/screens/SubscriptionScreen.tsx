@@ -13,11 +13,11 @@ import {
   type SubscriptionPlanDTO,
   type SubscriptionPaymentDTO,
 } from '../services/subscription';
+import { ouvrirValidationPaiement } from '../components/FenetreValidationPaiement';
 import LecteurRecu from '../components/LecteurRecu';
 import { BandeauLectureRecu, useLectureRecu } from '../components/LectureRecu';
 import {
   fetchAdminSubscriptionPayments,
-  approveAdminSubscriptionPayment,
   rejectAdminSubscriptionPayment,
   type SubscriptionPaymentAdminDTO,
 } from '../services/admin';
@@ -478,24 +478,7 @@ export default function SubscriptionScreen() {
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                     <Pressable
                       disabled={!pending}
-                      onPress={() => {
-                        Alert.alert('Valider paiement', 'Confirmer la validation du paiement ?', [
-                          { text: 'Annuler', style: 'cancel' },
-                          {
-                            text: 'Valider',
-                            style: 'default',
-                            onPress: async () => {
-                              if (!token) return;
-                              try {
-                                await approveAdminSubscriptionPayment(token, p.id);
-                                await loadAdminPayments();
-                              } catch (e: any) {
-                                Alert.alert('Erreur', e?.message || 'Validation impossible');
-                              }
-                            }
-                          },
-                        ]);
-                      }}
+                      onPress={() => ouvrirValidationPaiement(p, () => { loadAdminPayments(); })}
                       style={{ backgroundColor: pending ? '#16a34a' : '#9ca3af', borderRadius: 8, padding: 10, flex: 1, alignItems: 'center' }}
                     >
                       <Text style={{ color: '#fff', fontWeight: '700' }}>Valider</Text>

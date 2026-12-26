@@ -48,14 +48,20 @@ const LecteurRecu = forwardRef<LecteurRecuRef>((_props, ref) => {
   useImperativeHandle(ref, () => ({
     lire: async (uri, numerosService) => {
       try {
-        // Photo réduite (ou petite capture agrandie) : lecture plus juste et plus rapide.
-        const image = await manipulateAsync(uri, [{ resize: { width: 1600 } }], {
-          compress: 0.85,
-          format: SaveFormat.JPEG,
-          base64: true,
-        });
-        if (!image.base64) return VIDE;
-        const donnees = `data:image/jpeg;base64,${image.base64}`;
+        let donnees: string;
+        if (/^https?:\/\//i.test(uri)) {
+          // Reçu déjà envoyé (validation par le superadmin) : la page de lecture le télécharge elle-même.
+          donnees = uri;
+        } else {
+          // Photo réduite (ou petite capture agrandie) : lecture plus juste et plus rapide.
+          const image = await manipulateAsync(uri, [{ resize: { width: 1600 } }], {
+            compress: 0.85,
+            format: SaveFormat.JPEG,
+            base64: true,
+          });
+          if (!image.base64) return VIDE;
+          donnees = `data:image/jpeg;base64,${image.base64}`;
+        }
 
         setActif(true);
         if (!pret.current) {
