@@ -3,7 +3,7 @@
 /front-react/dist/
 
 # Node modules
-/node_modules/
+node_modules/
 
 # Logs and uploads
 /backend/logs/
